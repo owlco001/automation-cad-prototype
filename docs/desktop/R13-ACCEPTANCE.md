@@ -70,7 +70,7 @@
 3. **不证明拓扑等价**：R12 的边界原样有效 —— 伴生 `identity.step` 与融合制造 STEP 不是同一产物，件号/计数/±1 mm 包络对上只等于「导出侧身份齐全」。
 4. **不证明通道/结构可行**：`sweep` 405 步累计（270 确认 + 135 待复核）、去重 60 对、`reviewStatus=fail`、`feasible=false`；真实多层取放未实现；`structure.accepted:false`、IO `null`、`executable=false`。
 5. **不证明可交付安装**：无安装包、无 Release、未签名。
-6. **不证明登记项已修**：制造侧 0 字节仍 `200 ok:true`、成功路径 temp 未清理、默认 `part-{i+1}` 兜底与 `stats.instances[].id` 的 `strip()` 都是**现状登记**（详见 R13-ITERATION.md §6）。
+6. **不证明登记项已修**：制造侧 0 字节仍 `200 ok:true`（**R14 已修**：0 字节/文件不存在现为 400 + 无 files + 清目录，见 [R14-EXPORT-FAIL-CLOSED.md](R14-EXPORT-FAIL-CLOSED.md)）、成功路径 temp 未清理、默认 `part-{i+1}` 兜底与 `stats.instances[].id` 的 `strip()` 都是**现状登记**（详见 R13-ITERATION.md §6）。
 7. **不证明覆盖完整**：C 的 TAP 校验器只钉 6 个具名内核用例 + 计数自洽，**不钉总数**；删掉别的内核用例不会被它察觉。
 8. **`modelClaim.slots` 的语义别写错**：它来自**请求参数 `params.layers`**（CLI `--layers`），不来自 `--levels`、不来自几何、也不来自件表。
 
@@ -79,4 +79,4 @@
 1. 读 §4 的终验与独立窄复核结论；任何再次变更源码/测试后，都按 R13-ITERATION.md §8 重新验收，不复用旧树结果。
 2. 提交：按白名单**逐个** `git add`（A 2 / B 4 / C 2 + 2 新 + 本轮文档含 `HANDOFF-NEXT-SESSION.md`、`docs/desktop/{R13-ITERATION,R13-ACCEPTANCE,PV-BUFFER-ITERATION-HANDOFF}.md`、`README.md` 的测试基线数字），**`git add -A` 禁用**，`scratch/` 永不提交，`git diff --check` 须无输出。
 3. 推送后找 `headSha == HEAD` 的 run，按 job 级读；回执写 `scratch/FINAL-RECEIPT.json`（仓库外）。
-4. 未完成项按危害排序：通道（405 → 0，需机构决策）→ 结构/安全/电气/PLC → 制造 0 字节 / temp 生命周期 → 逐实体拓扑身份（D，本轮不纳）。
+4. 未完成项按危害排序：通道（405 → 0，需机构决策）→ 结构/安全/电气/PLC → 制造 0 字节（**R14 已修**）/ temp 生命周期 → 逐实体拓扑身份（D，本轮不纳）。

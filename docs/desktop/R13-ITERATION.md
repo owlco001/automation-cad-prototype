@@ -67,7 +67,7 @@
 ### 1.4 刻意没加（本轮合同外）
 
 - 无 `--require-identity` / 新 CLI 旗标；无 D（逐实体拓扑身份）、无 D-lite、无 A2（塔进 regen 存取）。
-- 不改默认路径的**件号与导出调用**：制造侧 0 字节仍 `200 ok:true`、成功 temp 生命周期、默认 `part-{i+1}` 兜底、`stats.instances[].id` 的 `strip()` **一律只登记**（§6）。
+- 不改默认路径的**件号与导出调用**：制造侧 0 字节仍 `200 ok:true`（**R14 已修**：0 字节/文件不存在现为 400 + 无 files + 清目录，见 [R14-EXPORT-FAIL-CLOSED.md](R14-EXPORT-FAIL-CLOSED.md)）、成功 temp 生命周期、默认 `part-{i+1}` 兜底、`stats.instances[].id` 的 `strip()` **一律只登记**（§6）。
 
 ## 2. 边界（任何一次都不得越过）
 
@@ -198,7 +198,7 @@
 
 ## 6. 登记项（本轮**不修**，勿当已验证）
 
-1. **制造侧 0 字节仍 `200 ok:true`**（`stepBytes 0`，本轮实测复现）：身份侧有「空文件=失败」，制造 STEP/STL 没有；下游 `disk.stepHeader`/`stepBrep` 会红。已在用例里钉成现状。
+1. **制造侧 0 字节仍 `200 ok:true`**（`stepBytes 0`，本轮实测复现）：身份侧有「空文件=失败」，制造 STEP/STL 没有；下游 `disk.stepHeader`/`stepBrep` 会红。已在用例里钉成现状。**R14 已修**：0 字节/文件不存在现为 400 + 无 files + 清目录（见 [R14-EXPORT-FAIL-CLOSED.md](R14-EXPORT-FAIL-CLOSED.md)）；空几何仍是非空文件，转 R15 登记。
 2. **成功路径 temp 生命周期未修**：每次成功留 1 个 `b123d-build-*`；需要协议层配合（`outDir`/`release`），**不要**用「自动删历史 temp」凑结论。
 3. **默认路径 `part-{i+1}` 分件兜底仍在**（`app.py`）：只在「无 `identityStep` 且件号为空」时可能触发，严格路径已被入口拦住；本轮要求默认路径件号原文，故不动。
 4. **默认路径 `stats.instances[].id` 仍按 `strip()`**：与 `files.parts[].id` 的原文在带空白件号时是两套字符串，属既有行为。
