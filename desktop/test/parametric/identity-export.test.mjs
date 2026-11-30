@@ -593,9 +593,14 @@ try:
     fail_point("perPartStlFail", "export_stl", is_per_part_stl, "注入：逐件 STL 导出失败", IDENTITY_BASE)
     fail_point("identityStepRaise", "export_step", is_identity, "注入：identity.step 导出失败", IDENTITY_BASE)
     fail_point("identityZeroByte", "export_step", is_identity, "注入：identity.step 写 0 字节", IDENTITY_BASE, write_empty=True)
-    # 登记项（**本轮不改**，只记录现状）：制造侧 0 字节仍返回 200 ok:true。断言里会把它钉成
-    # 「已知缺口」，防止它被读成「已验证」；真要修的时候连那条断言一起改。
+    # R13 登记项，R14 已按合同修掉：制造侧 0 字节当年仍返回 200 ok:true，现在同样 must-400。
+    # 保留这个定点不删，是为了让「同一条注入路径」在修复前后都有对照。
     fail_point("manufacturedZeroByteNoIdentity", "export_step", is_part_step, "注入：制造 STEP 写 0 字节", dict(BASE), write_empty=True)
+    # R14：内核导出改成 fail-closed 之后的三个定点（0 字节但不出异常的「假成功」）：
+    # 制造 STEP / 制造 STL / 逐件 STL 都必须 400，且报错点名阶段+格式+件号。
+    fail_point("manufacturedStepZeroByte", "export_step", is_part_step, "注入：制造 STEP 写 0 字节", IDENTITY_BASE, write_empty=True)
+    fail_point("manufacturedStlZeroByte", "export_stl", is_part_stl, "注入：制造 STL 写 0 字节", IDENTITY_BASE, write_empty=True)
+    fail_point("perPartStlZeroByte", "export_stl", is_per_part_stl, "注入：逐件 STL 写 0 字节", IDENTITY_BASE, write_empty=True)
 
     # 6c) 成功路径：响应之后客户端仍能读到 files 里的每个路径（清理只覆盖失败分支）。
     before_ok = build_dirs()
@@ -849,7 +854,7 @@ test('内核：identity.step 导出抛错 → 400 无 files，且制造与逐件
   assert.deepEqual(scenario.newDirs, [], 'identity 失败路径必须 rmtree 本次构建目录');
 });
 
-test('内核：identity.step 写 0 字节 → 400 无 files；制造侧 0 字节仍 200（既有缺口，只登记）', { skip: kernelSkip }, () => {
+test('内核：identity.step 写 0 字节 → 400 无 files；制造侧 0 字节同样 400（R14 起 fail-closed）', { skip: kernelSkip }, () => {
   const report = kernelReport();
   const scenario = report.identityZeroByte;
   assert.equal(scenario.status, 400, 'identity.step 是空文件时必须 400');
@@ -859,12 +864,61 @@ test('内核：identity.step 写 0 字节 → 400 无 files；制造侧 0 字节
   assert.equal(scenario.hitAt, 'export_step:identity.step!', '命中点必须是 identity.step 本身');
   assert.deepEqual(scenario.newDirs, [], '空文件也走同一条清理路径');
 
-  // 登记项：**制造** STEP 写 0 字节仍是 200 ok:true（本轮按合同不改默认语义，只钉住现状）。
-  // 修的时候要连这条断言一起改；在那之前它只能被读成「已知缺口」。
+  // R14 起 fail-closed：制造 STEP 写 0 字节不再回 200 ok:true，改为与 identity 同一条 400 路径。
   const manufactured = report.manufacturedZeroByteNoIdentity;
-  assert.equal(manufactured.status, 200, '制造 0 字节仍 200 —— 登记项，未修');
-  assert.equal(manufactured.ok, true);
-  assert.equal(manufactured.stepBytes, 0, '回执自报 0 字节却仍 ok:true，这就是待修的语义缺口');
+  assert.equal(manufactured.status, 400, '制造 0 字节必须 400（R14 起 fail-closed）');
+  assert.equal(manufactured.ok, false, '制造 0 字节不许 ok:true');
+  assert.equal(manufactured.hasFiles, false, '空文件不许回半份 files');
+  assert.match(manufactured.error, /制造导出/, '文案必须点名阶段：制造导出');
+  assert.match(manufactured.error, /STEP/, '文案必须点名格式：STEP');
+  assert.match(manufactured.error, /空文件/, '文案必须说明是空文件');
+  assert.deepEqual(manufactured.calls, ['export_step:part.step!'], '制造 STEP 是第一个导出，失败后不许再有任何导出');
+  assert.deepEqual(manufactured.newDirs, [], '空文件也走同一条 rmtree 清理路径');
+});
+
+test('内核：制造 part.step 写 0 字节 → 400 无 files，点名「制造导出 STEP」并回收目录', { skip: kernelSkip }, () => {
+  const scenario = kernelReport().manufacturedStepZeroByte;
+  assert.equal(scenario.status, 400, '0 字节的制造 STEP 必须 400，不许 ok:true');
+  assert.equal(scenario.ok, false);
+  assert.equal(scenario.hasFiles, false, '失败时不许返回半份 files');
+  assert.match(scenario.error, /制造导出/, '文案必须点名阶段');
+  assert.match(scenario.error, /STEP/, '文案必须点名格式');
+  assert.match(scenario.error, /0 字节/, '文案必须说明空文件（0 字节）');
+  assert.deepEqual(scenario.calls, ['export_step:part.step!'], '制造 STEP 失败后不许再导出任何文件');
+  assert.equal(scenario.hitAt, 'export_step:part.step!');
+  assert.deepEqual(scenario.newDirs, [], '0 字节失败路径必须 rmtree 本次构建目录');
+});
+
+test('内核：制造 part.stl 写 0 字节 → 400 无 files，点名「制造导出 STL」并回收目录', { skip: kernelSkip }, () => {
+  const scenario = kernelReport().manufacturedStlZeroByte;
+  assert.equal(scenario.status, 400, '0 字节的制造 STL 必须 400，不许 ok:true');
+  assert.equal(scenario.ok, false);
+  assert.equal(scenario.hasFiles, false);
+  assert.match(scenario.error, /制造导出/, '文案必须点名阶段');
+  assert.match(scenario.error, /STL/, '文案必须点名格式');
+  assert.match(scenario.error, /0 字节/);
+  assert.deepEqual(scenario.calls, ['export_step:part.step', 'export_stl:part.stl!'], 'STEP 先成功，空文件命中制造 STL');
+  assert.equal(scenario.hitAt, 'export_stl:part.stl!');
+  assert.deepEqual(scenario.newDirs, [], '0 字节失败路径必须 rmtree 本次构建目录');
+});
+
+test('内核：逐件 STL 写 0 字节 → 400 无 files，点名「逐件导出 STL 第 N 件「id」」并回收目录', { skip: kernelSkip }, () => {
+  const scenario = kernelReport().perPartStlZeroByte;
+  assert.equal(scenario.status, 400, '0 字节的逐件 STL 必须 400，不许 ok:true');
+  assert.equal(scenario.ok, false);
+  assert.equal(scenario.hasFiles, false);
+  assert.match(scenario.error, /逐件导出/, '文案必须点名阶段');
+  assert.match(scenario.error, /STL/, '文案必须点名格式');
+  assert.match(scenario.error, /第 1 件/, '文案必须点名序号');
+  assert.match(scenario.error, /tower-post-01/, '文案必须点名件号');
+  assert.deepEqual(
+    scenario.calls.slice(0, 2),
+    ['export_step:part.step', 'export_stl:part.stl'],
+    '制造 STEP/STL 必须先成功，才能证明红点在逐件导出'
+  );
+  assert.equal(scenario.calls.length, 3, '失败就在第一件逐件 STL，后面不许再有导出');
+  assert.match(scenario.calls[2], /^export_stl:01-tower-post-01\.stl!$/);
+  assert.deepEqual(scenario.newDirs, [], '0 字节失败路径必须 rmtree 本次构建目录');
 });
 
 test('内核：成功路径响应之后 files 里每个路径仍可读（清理只覆盖失败分支）', { skip: kernelSkip }, () => {

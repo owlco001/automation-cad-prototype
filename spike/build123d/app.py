@@ -273,6 +273,32 @@ def identity_request_error(payload: Any) -> str | None:
     return None
 
 
+def _require_export(path: str, stage: str, fmt: str, part_id: str | None = None, part_index: int | None = None) -> int:
+    """导出产物必须真实落盘：不存在或 0 字节一律抛 ValueError，返回字节数。
+
+    为什么不能只看 `os.path.getsize`：OCCT/build123d 在退化几何（面积为 0 的实体、
+    不封闭壳体）上会「写文件成功但内容为空」，旧实现照抄 getsize 进回执，调用方拿到
+    `ok:true` + `bytes:0`，等下游真去读文件才炸，那时错误现场已经不在内核里了。
+    这里 fail-closed：宁可 400，也不许回执撒谎。调用方（do_POST）已有 try/except：
+    rmtree 本次构建目录后统一 400，响应里没有 files。
+    """
+    exists = os.path.exists(path)
+    size = os.path.getsize(path) if exists else 0
+    if size > 0:
+        return size
+    if part_index is not None:
+        target = f"第 {part_index} 件「{part_id}」"
+    elif part_id:
+        target = f"「{part_id}」"
+    else:
+        target = ""
+    detail = "导出后是空文件（0 字节）" if exists else "导出后文件不存在"
+    raise ValueError(
+        f"{stage} {fmt} 失败：{target}{detail}：{path}。"
+        f"请检查该件几何是否退化（面积为 0 / 不封闭壳体），必要时调大容差后重试"
+    )
+
+
 def write_identity_step(outdir: str, parts: list, labels: list[str]) -> dict:
     """导出伴随身份 STEP：独立复制体 + 非融合 `Compound(children=...)`，根 label = assembly。
 
@@ -302,9 +328,8 @@ def write_identity_step(outdir: str, parts: list, labels: list[str]) -> dict:
     started = time.perf_counter()
     bd.export_step(compound, path)
     ms = round((time.perf_counter() - started) * 1000, 1)
-    size = os.path.getsize(path) if os.path.exists(path) else 0
-    if size <= 0:
-        raise ValueError(f"identity.step 导出失败或为空文件：{path}")
+    # 同一份落盘判据（存在且 size>0），语义与旧的内联 getsize 判据一致：空文件一律抛。
+    size = _require_export(path, "identity 导出", "STEP")
     with open(path, encoding="utf-8", errors="replace") as handle:
         text = handle.read()
     # products/solids 只是**说明性自报统计**（门禁必须回读文件，不得据此判绿）。
@@ -463,7 +488,8 @@ class Handler(BaseHTTPRequestHandler):
                         bd.export_step(shape, path)
                     else:
                         bd.export_stl(shape, path, tolerance=0.1)
-                    files[fmt] = {"path": path, "bytes": os.path.getsize(path), "ms": round((time.perf_counter() - t) * 1000, 1)}
+                    size = _require_export(path, "制造导出", fmt.upper())
+                    files[fmt] = {"path": path, "bytes": size, "ms": round((time.perf_counter() - t) * 1000, 1)}
                 # 逐件导出：干涉检查/运动学/零件树都需要独立实体，合并体只有一个网格
                 # 身份件号只在**制造导出完成之后**使用（见 write_identity_step）：这里只算字符串，不碰形状。
                 identity_labels = _identity_labels(instances) if identity_wanted and isinstance(instances, list) else []
@@ -474,11 +500,12 @@ class Handler(BaseHTTPRequestHandler):
                         safe = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in raw_id)[:40]
                         part_path = os.path.join(outdir, f"{index + 1:02d}-{safe}.stl")
                         bd.export_stl(placed, part_path, tolerance=0.1)
+                        part_bytes = _require_export(part_path, "逐件导出", "STL", part_id=raw_id, part_index=index + 1)
                         bb = placed.bounding_box()
                         parts_meta.append({
                             "id": raw_id,
                             "name": str(item.get("name") or raw_id),
-                            "stl": {"path": part_path, "bytes": os.path.getsize(part_path)},
+                            "stl": {"path": part_path, "bytes": part_bytes},
                             "volumeMm3": round(placed.volume, 1),
                             "solids": len(placed.solids()),
                             "faces": len(placed.faces()),
