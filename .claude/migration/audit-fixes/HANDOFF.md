@@ -107,3 +107,13 @@
   brief 回归 `frames=120 cycleMs=1890 axes=12 ioMissing=0`。CI 的 Qt+OCCT job 新增塔设计自检（`docs/desktop/eval/tower-16-design.json`）。
 - 副产物：新增 `docs/desktop/eval/tower-16-design.json` 作为可复现的塔设计夹具。
 - 仍未解决：缓存塔台面升降通道（60 处运动包络命中＝真实机构缺口）、工件板不随轴移动、塔无 sequence 导致 PLC 程序仍不可生成；输送线族「轴→点位」只覆盖同名 id，其它命名仍需显式映射表。
+
+## Latest: R17 新机型自动可用（注册表 + 合同校验 + 验收脚本）— 2026-12-09
+- 几何建造器注册表：`registerMachineGeometryBuilder` 成为新增机型族唯一插入点；塔与输送线（含转向/移载）迁入注册表，`source`/`reason`/`assumptions` 文案与旧实现逐字一致（geometry/conveyor/transfer/tower 套件 75/75 通过）。
+- `validateLinkageGeometry`（`desktop/src/machine/linkage-contract.ts`）成为机器可判合同：`AXIS_UNKNOWN_PART`/`AXIS_DUPLICATE_ID`/`POINT_HAS_LABEL_TEXT`/`AXIS_WITHOUT_STROKE|RANGE` 等为 error，`NO_MOTION`/`AXIS_LABELS_WITHOUT_IO` 为 warning；`buildLinkageDocument` 对 error 直接抛错（坏几何不许出文档）。四类真实机型全过。
+- 验收脚本 `desktop/scripts/verify-linkage-design.mjs`：任意设计 JSON → PASS/FAIL + 缺口码；`--strict` 要求点位全接入，`--motion` 只报告命中。实测：
+  `LINKAGE_DESIGN_OK tower-16 axes=1 steps=2 points=3/3 frames=60 cycleMs=13500 motionHits=60`
+  `LINKAGE_DESIGN_OK cell-3st axes=6 steps=6 points=6/6 frames=60 cycleMs=1633 motionHits=0`
+- CI unit job 新增「联动几何合同（任意设计 JSON）」步骤（塔 + 工位夹具，strict + motion）；新机型族上线必须让它 PASS 并加夹具。
+- 人读契约：`docs/desktop/LINKAGE-CONTRACT.md`（分层、判据表、4 步接入清单、三类机型对照、诚实边界）。新增夹具：`docs/desktop/eval/tower-16-design.json`、`docs/desktop/eval/cell-3st-design.json`。
+- 仍未解决（与 R16 相同，不得夸大）：塔升降通道 60 处命中、板不随轴移动、塔无 sequence 无法生成 PLC 程序、输送线轴→点位仅同名 id 映射。

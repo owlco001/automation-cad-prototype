@@ -1282,6 +1282,106 @@ function towerGeometry(
   };
 }
 
+/* ------------------------------------------------------------------------- *
+ * 机型族建造器注册表
+ *
+ * 为什么需要这一层：联动 / 点位 / 验收早已是「按几何说话」的通用管线，但**几何从哪来**
+ * 还是 if/else 硬编码在 resolveMachineGeometry 里 —— 每加一个机型族就得改一次调度代码。
+ * 注册表把「新增机型族」收敛成：写一个 builder 文件 + 注册一次；调度、联动、点位、
+ * 验收脚本都不用再动。
+ *
+ * 新增 builder 的硬约束（见 docs/desktop/LINKAGE-CONTRACT.md）：
+ * - `matches` 只看 config / 形态字段，**不许**看机型名、brief 或界面状态；
+ * - 参数不足 → `build` 返回 null，由调度方回落并在 assumptions 里写清原因；
+ * - 参数**矛盾** → 直接抛错，不回落（回落等于拿另一台机器冒充当前机型）；
+ * - 产出的 `geometry.moving` 每根轴必须带 `partIds`，并带 `points`（IO 点号）或 `labels`，
+ *   否则联动校验会把它判成缺口感。
+ * ------------------------------------------------------------------------- */
+
+export interface GeometryBuilderContext {
+  config: MachineConfig;
+  formId?: string | undefined;
+  formKind?: string | undefined;
+  hasFormHint: boolean;
+  input: MachineGeometryInput;
+  options: MachineGeometryOptions;
+}
+
+export interface MachineGeometryBuilder {
+  /** 建造器身份：原样出现在 ResolvedMachineGeometry.source 里，供验收脚本与日志核对。 */
+  readonly id: string;
+  matches(context: GeometryBuilderContext): boolean;
+  /** 返回 null = 匹配上了但参数不足：交给调度方回落并说明原因。 */
+  build(context: GeometryBuilderContext): ResolvedMachineGeometry | null;
+  fallbackNote?(context: GeometryBuilderContext): string | undefined;
+  fallbackReason?: string;
+}
+
+const machineGeometryBuilderList: MachineGeometryBuilder[] = [];
+
+/** 供新机型族注册（重复 id 会抛错：两个建造器抢同一身份是最难查的错）。 */
+export function registerMachineGeometryBuilder(builder: MachineGeometryBuilder): void {
+  if (!builder || typeof builder.id !== 'string' || builder.id.trim() === '') {
+    throw new Error('机型几何建造器必须带非空 id');
+  }
+  if (typeof builder.matches !== 'function' || typeof builder.build !== 'function') {
+    throw new Error(`机型几何建造器 ${builder.id} 缺少 matches/build`);
+  }
+  if (machineGeometryBuilderList.some((entry) => entry.id === builder.id)) {
+    throw new Error(`机型几何建造器 id 重复：${builder.id}`);
+  }
+  machineGeometryBuilderList.push(builder);
+}
+
+export function machineGeometryBuilders(): readonly MachineGeometryBuilder[] {
+  return machineGeometryBuilderList;
+}
+
+// 缓存塔必须先于输送线注册：塔的 formId 仍是 belt-line，它的第 1 层就是那条输送线。
+registerMachineGeometryBuilder({
+  id: 'buffer-tower-assembly',
+  matches: ({ config }) => isBufferTowerConfig(config.bufferTower),
+  build: ({ config }) => {
+    const params = bufferTowerParamsFromConfig(config);
+    const parts = buildBufferTowerParts(params);
+    const geometry = towerGeometry(parts, config, params);
+    return {
+      geometry,
+      source: 'buffer-tower-assembly',
+      partCount: geometry.parts.length,
+      assemblyPartCount: parts.length,
+      reason: `缓存塔（config.bufferTower，${params.levels} 层 × ${params.slotsPerLevel} 位）：`
+        + `按塔身建造器出 ${parts.length} 件，${geometry.parts.length} 个几何刚体`
+    };
+  }
+});
+
+// 输送类机型：形态属于输送类（或老方案没写形态、只能靠参数认）且能推出线体长/带宽。
+registerMachineGeometryBuilder({
+  id: 'conveyor-assembly',
+  matches: ({ config, formId, formKind, hasFormHint }) => isConveyorForm({ id: formId, kind: formKind })
+    || (!hasFormHint && config.conveyor !== undefined && config.conveyor !== null),
+  build: ({ config, formId, formKind }) => {
+    const params = conveyorParamsFromConfig(config);
+    if (!params) return null;
+    const parts = buildConveyorParts(params);
+    const geometry = conveyorGeometryFromParts(parts, config, params);
+    return {
+      geometry,
+      source: 'conveyor-assembly',
+      partCount: geometry.parts.length,
+      assemblyPartCount: parts.length,
+      reason: `输送类机型（${formKind ?? formId ?? 'config.conveyor'}）：按 ${params.lengthMm}×${params.widthMm} mm 生成参数化整机，${geometry.parts.length} 件`
+    };
+  },
+  fallbackNote: ({ config }) => (config.conveyor
+    ? `config.conveyor 缺线体长/带宽（lengthMm=${String(config.conveyor.lengthMm)}、widthMm=${String(config.conveyor.widthMm)}），`
+      + '无法参数化整机，已回落到工位生成器代理体'
+    : '输送类形态缺 config.conveyor（线体长/带宽），无法参数化整机，已回落到工位生成器代理体；'
+      + '重新跑 design_machine / apply_machine_design 会把参数写进 config'),
+  fallbackReason: '输送类形态但缺线体长/带宽：回落到工位生成器（不猜尺寸）'
+});
+
 /**
  * 整机几何的唯一入口。
  *
@@ -1307,62 +1407,29 @@ export function resolveMachineGeometry(
   const formId = (typeof form?.id === 'string' && form.id) || config.formId;
   const formKind = typeof form?.geometry?.kind === 'string' ? form.geometry.kind : undefined;
   const hasFormHint = Boolean(formKind || formId);
-  // 判定：形态属于输送类（或老方案根本没写形态，只能靠参数认），**并且**能推出线体长/带宽。
-  // 形态明确是非输送类时，即使 config 里带了 conveyor 参数也不改道 —— 那是脏数据，不是输送线。
-  // 缓存塔：判别字段是 config.bufferTower.kind（**不看 formId** —— 塔的 formId 仍是 belt-line，
-  // 它的第 1 层就是那条输送线）。必须排在 conveyorLike 之前，否则会被当成「输送线的多层缓存」。
-  // 判定走 `isBufferTowerConfig`，与整机建模入口（`resolveModelDispatch`）同一个函数：
-  // 两边各写一份判据就会出现「同一份 design 出 146 件 / 29 件」。
-  // 参数不完整时**抛错**，不回落：回落会拿工位生成器代理体冒充塔（同一台机器两套几何）。
-  if (isBufferTowerConfig(config.bufferTower)) {
-    const towerParams = bufferTowerParamsFromConfig(config);
-    const towerParts = buildBufferTowerParts(towerParams);
-    const geometry = towerGeometry(towerParts, config, towerParams);
-    return {
-      geometry,
-      source: 'buffer-tower-assembly',
-      partCount: geometry.parts.length,
-      assemblyPartCount: towerParts.length,
-      reason: `缓存塔（config.bufferTower，${towerParams.levels} 层 × ${towerParams.slotsPerLevel} 位）：`
-        + `按塔身建造器出 ${towerParts.length} 件，${geometry.parts.length} 个几何刚体`
-    };
-  }
-  const conveyorLike = isConveyorForm({ id: formId, kind: formKind })
-    || (!hasFormHint && config.conveyor !== undefined && config.conveyor !== null);
-  if (conveyorLike) {
-    const params = conveyorParamsFromConfig(config);
-    if (params) {
-      const parts = buildConveyorParts(params);
-      const geometry = conveyorGeometryFromParts(parts, config, params);
-      return {
-        geometry,
-        source: 'conveyor-assembly',
-        partCount: geometry.parts.length,
-        assemblyPartCount: parts.length,
-        reason: `输送类机型（${formKind ?? formId ?? 'config.conveyor'}）：按 ${params.lengthMm}×${params.widthMm} mm 生成参数化整机，${geometry.parts.length} 件`
-      };
-    }
-    // 形态是输送类但推不出线体长/带宽：回落代理体，并在 assumptions 里说清楚为什么
+
+  const context: GeometryBuilderContext = { config, formId, formKind, hasFormHint, input, options };
+  for (const builder of machineGeometryBuilders()) {
+    if (!builder.matches(context)) continue;
+    const built = builder.build(context);
+    if (built) return built;
+    // 匹配上了但参数不足：回落工位生成器，并把「为什么回落」写进 assumptions。
+    // 不许静默换成另一台机器（同一份 design 两套几何是最难查的一类问题）。
     const fallback = generateMachineGeometry(input as Parameters<typeof generateMachineGeometry>[0], options);
+    const note = builder.fallbackNote?.(context);
     return {
       geometry: {
         ...fallback,
         geometrySource: 'station-generator',
-        assumptions: [
-          ...fallback.assumptions,
-          config.conveyor
-            ? `config.conveyor 缺线体长/带宽（lengthMm=${String(config.conveyor.lengthMm)}、widthMm=${String(config.conveyor.widthMm)}），`
-              + '无法参数化整机，已回落到工位生成器代理体'
-            : '输送类形态缺 config.conveyor（线体长/带宽），无法参数化整机，已回落到工位生成器代理体；'
-              + '重新跑 design_machine / apply_machine_design 会把参数写进 config'
-        ]
+        assumptions: note ? [...fallback.assumptions, note] : fallback.assumptions
       },
       source: 'station-generator',
       partCount: fallback.parts.length,
       assemblyPartCount: fallback.parts.length,
-      reason: '输送类形态但缺线体长/带宽：回落到工位生成器（不猜尺寸）'
+      reason: builder.fallbackReason ?? '机型参数不足：回落到工位生成器（不猜尺寸）'
     };
   }
+
   const geometry = generateMachineGeometry(input as Parameters<typeof generateMachineGeometry>[0], options);
   return {
     geometry: { ...geometry, geometrySource: 'station-generator' },

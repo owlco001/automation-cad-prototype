@@ -1,0 +1,434 @@
+{
+  "id": "design-screw-3st",
+  "name": "三工位锁螺丝机",
+  "config": {
+    "id": "design-screw-3st",
+    "name": "3 工位锁螺丝机（方案草案）",
+    "stations": [
+      "工位1",
+      "工位2",
+      "工位3"
+    ],
+    "actuators": [
+      {
+        "id": "st1-rotary-1",
+        "name": "工位1旋转轴1",
+        "kind": "rotary",
+        "station": "工位1",
+        "durationMs": 700,
+        "rotationRangeDeg": 90,
+        "point": "ST1-ROT-A1",
+        "position": [
+          0.76,
+          0.65,
+          0.35
+        ]
+      },
+      {
+        "id": "st1-gripper-2",
+        "name": "工位1夹爪2",
+        "kind": "gripper",
+        "station": "工位1",
+        "durationMs": 280,
+        "travelMm": 20,
+        "gripPoint": "ST1-GRIP-A2",
+        "position": [
+          0.05,
+          0.55,
+          -0.38
+        ]
+      },
+      {
+        "id": "st2-gripper-1",
+        "name": "工位2夹爪1",
+        "kind": "gripper",
+        "station": "工位2",
+        "durationMs": 280,
+        "travelMm": 20,
+        "gripPoint": "ST2-GRIP-A1",
+        "position": [
+          0.05,
+          0.55,
+          -0.38
+        ]
+      },
+      {
+        "id": "st2-rotary-2",
+        "name": "工位2旋转轴2",
+        "kind": "rotary",
+        "station": "工位2",
+        "durationMs": 700,
+        "rotationRangeDeg": 90,
+        "point": "ST2-ROT-A2",
+        "position": [
+          0.76,
+          0.65,
+          0.35
+        ]
+      },
+      {
+        "id": "st3-rotary-1",
+        "name": "工位3旋转轴1",
+        "kind": "rotary",
+        "station": "工位3",
+        "durationMs": 700,
+        "rotationRangeDeg": 90,
+        "point": "ST3-ROT-A1",
+        "position": [
+          0.76,
+          0.65,
+          0.35
+        ]
+      },
+      {
+        "id": "st3-gripper-2",
+        "name": "工位3夹爪2",
+        "kind": "gripper",
+        "station": "工位3",
+        "durationMs": 280,
+        "travelMm": 20,
+        "gripPoint": "ST3-GRIP-A2",
+        "position": [
+          0.05,
+          0.55,
+          -0.38
+        ]
+      }
+    ],
+    "sensors": [
+      {
+        "point": "ST1-PRX-S1",
+        "station": "工位1",
+        "part": "st1-rotary-1"
+      },
+      {
+        "point": "ST2-PRX-S1",
+        "station": "工位2",
+        "part": "st2-gripper-1"
+      },
+      {
+        "point": "ST3-PRX-S1",
+        "station": "工位3",
+        "part": "st3-rotary-1"
+      }
+    ],
+    "formId": "linear-4"
+  },
+  "points": [
+    "ST1-ROT-A1",
+    "ST1-GRIP-A2",
+    "ST1-PRX-S1",
+    "ST2-GRIP-A1",
+    "ST2-ROT-A2",
+    "ST2-PRX-S1",
+    "ST3-ROT-A1",
+    "ST3-GRIP-A2",
+    "ST3-PRX-S1"
+  ],
+  "cycle": {
+    "mode": "linear",
+    "perMin": 20,
+    "secondsPerPiece": 3,
+    "stationSeconds": 3.18,
+    "throughputPerMin": 18.87,
+    "partsPerMinute": 18.87,
+    "estimatedSecondsPerPiece": 3.18,
+    "baseSeconds": 2.2,
+    "slowestStation": 1,
+    "slowestActionSeconds": 0.98,
+    "requiredParallelStations": 2,
+    "requiredTotalStations": 6,
+    "meetsTarget": false,
+    "bottleneck": "流水线最慢工序为工位1，单件 3.18 秒 → 18.87 件/分钟（工艺固定 2.20s + 旋转轴 0.70s；目标 20 件/分钟，未达标）"
+  },
+  "power": {
+    "va": 358.296,
+    "totalVa": 358.296,
+    "totalKw": 0.322,
+    "byGroup": [
+      {
+        "name": "夹爪",
+        "count": 3,
+        "ratedW": 45,
+        "va": 23.333
+      },
+      {
+        "name": "旋转轴",
+        "count": 3,
+        "ratedW": 600,
+        "va": 311.111
+      },
+      {
+        "name": "传感器",
+        "count": 3,
+        "ratedW": 9,
+        "va": 4.667
+      },
+      {
+        "name": "电磁阀",
+        "count": 3,
+        "ratedW": 12,
+        "va": 6.222
+      },
+      {
+        "name": "PLC",
+        "count": 1,
+        "ratedW": 25,
+        "va": 12.963
+      }
+    ],
+    "currentA": 0.544,
+    "breakerSuggestion": {
+      "rating": 6,
+      "poles": 3,
+      "margin": 11.022
+    },
+    "mainProtection": {
+      "breakerA": 6,
+      "sectionMm2": 1.5,
+      "ampacityA": 14
+    },
+    "assumptions": [
+      "同时系数 Ks=0.7：多负载不会同时达到额定功率，按此系数折减。",
+      "负载率 Kf=0.6：设备实际轴功率按额定功率的此比例估算。",
+      "效率 η=0.9：由机械输出折算到电输入，P_in = ΣP_rated × Ks × Kf ÷ η。",
+      "功率因数 cosφ=0.9：视在功率 S = P_in ÷ cosφ，电流按此计算。",
+      "断路器按计算电流 × 1.25 向上取标准壳架电流（6–630 A），极数按 380VAC 取 3P。",
+      "导线截面按断路器额定反选：取载流量 ≥ 断路器额定电流的最小常用截面；超过单根 6mm² 时提示分回路或并联，不静默选超粗线。",
+      "额定功率缺失时使用类别默认值：夹爪 3 件按 15 W、旋转轴 3 件按 200 W、传感器 3 件按 3 W、电磁阀 3 件按 4 W、PLC 1 件按 25 W。默认值仅用于方案阶段粗估。",
+      "24 VDC 回路按连接负载 46 W 统计，电源容量 350 W；余量 86.9%，负载超过额定 70% 时告警。",
+      "整机连接负载 691 W；经系数折算为输入有功 322.467 W。"
+    ],
+    "warnings": [
+      "夹爪缺少额定功率（无 partId/型号 × 1），按类别默认 15 W/件估算。",
+      "夹爪缺少额定功率（无 partId/型号 × 1），按类别默认 15 W/件估算。",
+      "夹爪缺少额定功率（无 partId/型号 × 1），按类别默认 15 W/件估算。",
+      "旋转轴缺少额定功率（无 partId/型号 × 1），按类别默认 200 W/件估算。",
+      "旋转轴缺少额定功率（无 partId/型号 × 1），按类别默认 200 W/件估算。",
+      "旋转轴缺少额定功率（无 partId/型号 × 1），按类别默认 200 W/件估算。",
+      "传感器缺少额定功率（无 partId/型号 × 1），按类别默认 3 W/件估算。",
+      "传感器缺少额定功率（无 partId/型号 × 1），按类别默认 3 W/件估算。",
+      "传感器缺少额定功率（无 partId/型号 × 1），按类别默认 3 W/件估算。",
+      "电磁阀缺少额定功率（无 partId/型号 × 3），按类别默认 4 W/件估算。",
+      "PLC缺少额定功率（无 partId/型号 × 1），按类别默认 25 W/件估算。"
+    ],
+    "voltage": "380VAC",
+    "cosPhi": 0.9,
+    "simultaneity": 0.7,
+    "loadFactor": 0.6,
+    "efficiency": 0.9,
+    "dc24": {
+      "loadW": 46,
+      "supplyW": 350,
+      "marginPct": 86.9
+    }
+  },
+  "cost": {
+    "material": 0,
+    "electrical": 0,
+    "labor": 7128,
+    "total": 7128,
+    "missingCount": 6,
+    "priceMeta": {
+      "coveragePct": 0,
+      "pricedCount": 0,
+      "totalCount": 6,
+      "missing": [
+        {
+          "name": "夹爪"
+        },
+        {
+          "name": "旋转轴"
+        },
+        {
+          "name": "接近开关"
+        },
+        {
+          "name": "PLC"
+        },
+        {
+          "name": "24 V 开关电源"
+        },
+        {
+          "name": "电气控制辅材（端子/线槽）"
+        }
+      ],
+      "stale": [],
+      "unknownSource": []
+    },
+    "byCategory": [
+      {
+        "category": "机械件",
+        "subtotal": 0,
+        "count": 2,
+        "missing": 2
+      },
+      {
+        "category": "电气件",
+        "subtotal": 0,
+        "count": 4,
+        "missing": 4
+      }
+    ],
+    "assumptions": [
+      "方案阶段粗估：用于方案比较与预算区间，不替代正式报价。",
+      "机械件 = 价格簿单价 × 数量；价格簿未命中时使用元件库参考价，仍无价则计入缺价。",
+      "电气件 = 元件库/价格簿单价 × 数量；伺服按驱动器 + 电机成对计价，缺一件时按同数量补齐。",
+      "人工/调试 = 3 工位 × (机械 8 h + 电气 6 h + 调试 4 h) × 形态系数 1.1（linear）× 120 元/h = 7128 元。",
+      "缺价行不猜价格、不计入合计；missingCount 为缺价 BOM 行数，需补价格簿或询价。"
+    ],
+    "warnings": [
+      "有 6 行缺价，未计入合计：夹爪 × 3；旋转轴 × 3；接近开关 × 3；PLC × 1；24 V 开关电源 × 1；电气控制辅材（端子/线槽） × 1",
+      "未提供价格簿，本次仅使用元件库参考价，其余行均计为缺价。"
+    ],
+    "lines": [
+      {
+        "name": "夹爪",
+        "category": "机械件",
+        "qty": 3,
+        "unit": 0,
+        "subtotal": 0,
+        "priceSource": "缺失"
+      },
+      {
+        "name": "旋转轴",
+        "category": "机械件",
+        "qty": 3,
+        "unit": 0,
+        "subtotal": 0,
+        "priceSource": "缺失"
+      },
+      {
+        "name": "接近开关",
+        "category": "电气件",
+        "qty": 3,
+        "unit": 0,
+        "subtotal": 0,
+        "priceSource": "缺失"
+      },
+      {
+        "name": "PLC",
+        "category": "电气件",
+        "qty": 1,
+        "unit": 0,
+        "subtotal": 0,
+        "priceSource": "缺失"
+      },
+      {
+        "name": "24 V 开关电源",
+        "category": "电气件",
+        "qty": 1,
+        "unit": 0,
+        "subtotal": 0,
+        "priceSource": "缺失"
+      },
+      {
+        "name": "电气控制辅材（端子/线槽）",
+        "category": "电气件",
+        "qty": 1,
+        "unit": 0,
+        "subtotal": 0,
+        "priceSource": "缺失"
+      }
+    ],
+    "laborDetail": {
+      "stations": 3,
+      "hourlyRate": 120,
+      "hoursPerStation": 18,
+      "formFactor": 1.1,
+      "hours": 59.400000000000006
+    },
+    "boundary": "方案阶段粗估：不含报价加成、税率、运费、线缆/线槽与端子接线工时，不替代 cost/engine.ts 的正式报价计算。"
+  },
+  "bomDraft": {
+    "items": [
+      {
+        "kind": "actuator",
+        "name": "夹爪",
+        "qty": 3,
+        "role": "gripper",
+        "note": "型号待定，按方案数量估算"
+      },
+      {
+        "kind": "actuator",
+        "name": "旋转轴",
+        "qty": 3,
+        "role": "rotary",
+        "note": "型号待定，按方案数量估算"
+      },
+      {
+        "kind": "sensor",
+        "name": "接近开关",
+        "qty": 3,
+        "role": "sensor",
+        "note": "型号待定，按方案数量估算"
+      },
+      {
+        "kind": "electrical",
+        "name": "PLC",
+        "qty": 1,
+        "role": "plc",
+        "note": "按点位估算，待选型"
+      },
+      {
+        "kind": "electrical",
+        "name": "24 V 开关电源",
+        "qty": 1,
+        "role": "psu",
+        "note": "按 24V 负载估算，待选型"
+      },
+      {
+        "kind": "electrical",
+        "name": "电气控制辅材（端子/线槽）",
+        "qty": 1,
+        "role": "other",
+        "note": "按点位估算，待选型"
+      }
+    ]
+  },
+  "warnings": [
+    "流水线节拍瓶颈：工位1 估算 3.18 秒/件，超过目标 3.00 秒/件；整线产能 18.87 件/分钟，低于目标 20 件/分钟；建议复制瓶颈工序，每道工序并行工位 ≥ 2（总工位 ≥ 6）。",
+    "形态选型：需要 20 件/分钟，全库中 龙门四工位 预估 66.67 件/分钟可达标，但其 4–4 工位不覆盖需求 3 工位；已选 四工位直线机 预估 18.87 件/分钟，缺口 1.13 件/分钟（约 5.7%）；需增加工位/复制瓶颈或改用更高节拍形态。"
+  ],
+  "assumptions": [
+    "整机形态：四工位直线机（linear-4）——直线四工位结构简单、输送短，工序能一一落位，适合中等节拍且换型不频繁的单机。",
+    "功率按 power.ts 统一模型估算：优先取元件库额定功率，同时系数/负载率/效率/功率因数逐条写入 assumptions；不是实测功率或短路计算。",
+    "成本按 cost-model.ts 做方案阶段粗估：机械/电气/人工分项，缺价行不进入合计，不替代正式报价。",
+    "节拍按 evaluateFlow 模型估算（single / linear / dial / parallel / cell），由工位、工序时间与布局公式求值；均未计入上下料、通讯、人工干预与调试损失。",
+    "三维几何由配置按规则生成标准件外形（机架、工位底板、门架、气缸/夹爪/旋转台、传感器、输送线或分度转盘，单位 mm），不包含结构强度、干涉与真实运动学校核。",
+    "布局按流水线估算（linear）：工序按 锁螺丝 分工位，整线产能 = 60 / 最慢工位时间，建议复制瓶颈工序。",
+    "未指定执行机构，按 锁螺丝 模板补全（每工位：旋转轴、夹爪）。",
+    "未指定传感器，按 锁螺丝 模板补全（每工位：接近开关）。",
+    "产能模型：transferSeconds 未提供，按默认 0 秒估算。"
+  ],
+  "form": {
+    "id": "linear-4",
+    "name": "四工位直线机",
+    "rationale": "直线四工位结构简单、输送短，工序能一一落位，适合中等节拍且换型不频繁的单机。",
+    "layout": "linear",
+    "stationRange": [
+      2,
+      4
+    ],
+    "defaultStations": 4,
+    "maxStations": 4,
+    "geometry": {
+      "kind": "linear",
+      "conveyor": "belt"
+    },
+    "score": 91,
+    "alternatives": [
+      {
+        "id": "dial-6",
+        "name": "六工位转盘机",
+        "difference": "占地约小 22%；成本接近；换型需从四工位直线机切到六工位转盘机。"
+      },
+      {
+        "id": "gantry-2",
+        "name": "双工位龙门机",
+        "difference": "占地约小 10%；成本略低；换型需从四工位直线机切到双工位龙门机。"
+      }
+    ],
+    "warning": "需要 20 件/分钟，全库中 龙门四工位 预估 66.67 件/分钟可达标，但其 4–4 工位不覆盖需求 3 工位；已选 四工位直线机 预估 18.87 件/分钟，缺口 1.13 件/分钟（约 5.7%）；需增加工位/复制瓶颈或改用更高节拍形态。"
+  }
+}

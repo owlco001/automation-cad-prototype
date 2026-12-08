@@ -444,7 +444,9 @@ test('接线：buildMachineModel 用统一分派 + 塔分支走同一几何收�
 
 test('接线：几何入口与整机建模用同一个判别函数（不许两边各写一份 kind 判定）', () => {
   const geometry = readFileSync(new URL('../../src/machine/machine-geometry.ts', import.meta.url), 'utf8');
-  assert.match(geometry, /if \(isBufferTowerConfig\(config\.bufferTower\)\)/, '几何入口必须调 isBufferTowerConfig');
+  // 几何入口改成「建造器注册表」后，判别发生在 tower builder 的 matches 里：
+  // 断言仍然盯同一件事 —— 几何侧必须调用 isBufferTowerConfig，且不许再写第二份 kind 判定。
+  assert.match(geometry, /isBufferTowerConfig\(config\.bufferTower\)/, '几何入口必须调 isBufferTowerConfig');
   assert.doesNotMatch(geometry, /config\.bufferTower\?\.kind === 'tower'/, '不许再写第二份 kind 判定');
   const assembly = readFileSync(new URL('../../src/machine/buffer-tower-assembly.ts', import.meta.url), 'utf8');
   assert.match(assembly, /export function isBufferTowerConfig/, '判别函数只能有一份');

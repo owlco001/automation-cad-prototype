@@ -13,3 +13,9 @@
    (b) 单点驱动且 `home='retracted'` 的轴拆成「去程点亮驱动点 + 回程 io 为空」两阶段：回程没有独立输出（弹簧/重力/换向），不许把同一输出在回程再点亮一次；双线圈与旋转轴行为不变。
    (c) 缓存塔补点位模型：`bufferTowerIoPoints(params)` 声明 2 路升降输出 + `DI-TOWER-LIFT-LEVEL` + 逐层 `DI-TOWER-LAYER-<n>`（与几何 `layer-sensor-<n>` 一一对应），由 `collectIoRefs` 在 `config.bufferTower.kind==='tower'` 时追加；非塔机型地址分配与变量表逐字节不变。塔仍无 sequence，PLC 程序生成继续如实报「无步序」；台面升降通道（运动包络 60 处命中）与「板不随轴移动」仍是未解决的机构/产品问题。
    (d) Qt 联动的 brief 入口不变，新增 `--design <design.json>`（与 CLI 同一入参），缓存塔等 config 派生机型由此能在 Qt 工作台播放；Qt 仍不自己实现「找当前机型」，路径由调用方给。
+10. R17（2026-12-09）：把「任意机型联动」升级为**新机型自动可用的合同**，不再逐机型打补丁。
+   (a) 几何建造器注册表：`registerMachineGeometryBuilder` 是新增机型族的唯一插入点（塔/输送线已迁入，行为与 reason 文案逐字保持）；`matches` 只准看 config/形态，参数不足 `build` 返回 null 由调度方回落并写原因，参数矛盾抛错。
+   (b) `validateLinkageGeometry` 成为机器可判的合同：缺 partId、轴 id 重复、中文当点位、缺行程/转角一律 error；无运动轴/只有说明无 IO 是 warning。`buildLinkageDocument` 对 error **fail-loud 抛错**，不再产出「看着能播、实际动不了」的文档。
+   (c) 验收脚本 `verify-linkage-design.mjs`（`--design` 可重复、`--strict` 要求点位全接入、`--motion` 只报告命中）接入 CI，夹具为塔（config 派生）与工位（brief 派生）各一份；新增机型族必须让它 PASS 并把设计 JSON 加进 CI。
+   (d) 人读契约固化在 `docs/desktop/LINKAGE-CONTRACT.md`（分层、判据表、4 步接入清单、三类机型对照、诚实边界）。
+   (e) 边界不变：联动仍是示意级；塔升降通道/板不动/塔无 sequence/输送线仅同名 id 映射仍按原样登记，不得据本合同宣称机构可行或 PLC 已生成。

@@ -14,6 +14,7 @@
 import { buildLinkage, poseAt, type Linkage, type LinkageStep } from './linkage.ts';
 import { checkMotionEnvelope } from './motion-envelope.ts';
 import { buildMachineIoMap } from './io-map.ts';
+import { describeLinkageErrors, validateLinkageGeometry } from './linkage-contract.ts';
 import type { MachineConfig } from './validate.ts';
 import type { MachineGeometry } from './geometry.ts';
 
@@ -115,6 +116,12 @@ export function buildLinkageDocument(
   options: LinkageDocumentOptions = {}
 ): LinkageDocument {
   const { config, geometry } = input;
+  // 先过几何合同：新机型族若轴/零件/点位不自洽，这里直接抛错（fail-loud），
+  // 不许产出一份「看起来能播、实际动不了」的联动文档。
+  const validation = validateLinkageGeometry({ geometry, config });
+  if (!validation.ok) {
+    throw new Error(`联动几何不自洽（${geometry ? 'geometry' : 'unknown'}）：${describeLinkageErrors(validation)}`);
+  }
   const linkage: Linkage = buildLinkage(
     geometry,
     options.cycleMs !== undefined && Number.isFinite(options.cycleMs) && options.cycleMs > 0
@@ -173,7 +180,7 @@ export function buildLinkageDocument(
     });
   }
 
-  const warnings: string[] = [];
+  const warnings: string[] = validation.warnings.map((issue) => issue.message);
   const axesWithoutPoint = linkage.axes.filter((axis) => !axis.point && !axis.points?.point
     && !axis.points?.extend && !axis.points?.retract && !axis.points?.grip);
   if (axesWithoutPoint.length > 0) {
