@@ -9,6 +9,7 @@ import type {
 } from './types.ts';
 import {
   extractSafetyRefs,
+  machineExtraPointDefinitions,
   normalizePointKey,
   parsePointAddress,
   pointAreaHint
@@ -103,6 +104,15 @@ function definitionPoints(config: PlcGenConfig): PointDefinition[] {
       ? [normalizePointKey(definition.point), normalizePointKey(definition.address)]
       : [normalizePointKey(definition.point)]
   )));
+  // 机型声明的额外点位（缓存塔：升降/层位/层光电）——与变量表、点位表共用同一份定义，
+  // 否则会出现「变量表里有这个点，预检却说不存在」的自相矛盾（R18 修的就是这个）。
+  // config 已经定义过的点（执行机构/传感器）要跳过，否则会重复定义 → ADDRESS_DUPLICATE。
+  for (const extra of machineExtraPointDefinitions(config)) {
+    const key = normalizePointKey(extra.point);
+    if (known.has(key)) continue;
+    known.add(key);
+    definitions.push({ point: extra.point, area: extra.area, path: extra.path });
+  }
   const safety = extractSafetyRefs(config);
   for (const [index, point] of safety.estop.entries()) {
     const key = normalizePointKey(point);

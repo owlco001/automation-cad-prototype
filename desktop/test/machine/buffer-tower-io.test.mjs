@@ -22,9 +22,9 @@ function tower(levels) {
   }).config;
 }
 
-test('16 层塔：2 路升降输出 + 层位 + 16 路层光电，地址连续且不重复', () => {
+test('16 层塔：2 路升降输出 + 2 路限位 + 层位 + 16 路层光电，地址连续且不重复', () => {
   const io = buildMachineIoMap(tower(16));
-  assert.equal(io.rows.length, 19, '2 输出 + 1 层位 + 16 层光电');
+  assert.equal(io.rows.length, 21, '2 输出 + 上行/下行到位 2 + 层位 1 + 16 层光电');
 
   const byPoint = new Map(io.rows.map((row) => [row.point, row]));
   for (const point of ['DO-TOWER-LIFT-UP', 'DO-TOWER-LIFT-DOWN']) {
@@ -59,7 +59,7 @@ test('16 层塔：2 路升降输出 + 层位 + 16 路层光电，地址连续且
 
 test('8 层塔：行数随层数变化，不把 16 层口径写死', () => {
   const io = buildMachineIoMap(tower(8));
-  assert.equal(io.rows.length, 11);
+  assert.equal(io.rows.length, 13);
   assert.equal(io.rows.filter((row) => /^DI-TOWER-LAYER-\d+$/.test(row.point)).length, 8);
 });
 

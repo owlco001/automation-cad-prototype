@@ -271,6 +271,23 @@ function sensorPurpose(sensor: SensorConfig, actuator: ActuatorConfig | undefine
   return '到位';
 }
 
+/**
+ * 机型声明的额外点位（与 config.sensors/actuators 同级的「定义」）。
+ *
+ * 用途：预检（precheck）判断步序引用的点位是否存在时，必须认识这些点；
+ * 变量表（tags）与点位表（io-map）也必须认识。三处共用本函数，避免「有的地方有、有的地方没有」。
+ */
+export function machineExtraPointDefinitions(config: PlcGenConfig): Array<{ point: string; area: IoArea; path: string }> {
+  const towerRaw = (config as { bufferTower?: { kind?: unknown } }).bufferTower;
+  if (!towerRaw || towerRaw.kind !== 'tower') return [];
+  const params = bufferTowerParamsFromConfig({ bufferTower: towerRaw as never });
+  return bufferTowerIoPoints(params).map((entry, index) => ({
+    point: entry.point,
+    area: entry.area,
+    path: `bufferTower.points[${index}]`
+  }));
+}
+
 export function collectIoRefs(config: PlcGenConfig): IoRef[] {
   const refs: IoRef[] = [];
   const seen = new Set<string>();
@@ -389,9 +406,9 @@ export function collectIoRefs(config: PlcGenConfig): IoRef[] {
   }
 
   /**
-   * 缓存塔：`config.actuators/sensors` 为空，但塔身几何自带升降驱动与逐层到位光电。
-   * 点位从塔参数派生（`bufferTowerIoPoints`），与几何里的 `layer-sensor-<n>` 一一对应；
-   * 其它机型没有 `bufferTower`，这一段一条都不加（既有地址分配与变量表逐字节不变）。
+   * 机型声明的额外点位（目前是缓存塔）：与 `machineExtraPointDefinitions` **同一个来源**，
+   * 保证「预检认识的点」和「变量表/点位表里的点」是同一份 —— 两边各写一套就会出现
+   * 「变量表有 DO-TOWER-LIFT-UP，但预检说不存在」这种自相矛盾。
    */
   const towerRaw = (config as { bufferTower?: { kind?: unknown } }).bufferTower;
   if (towerRaw && towerRaw.kind === 'tower') {

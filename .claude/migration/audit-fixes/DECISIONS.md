@@ -19,3 +19,9 @@
    (c) 验收脚本 `verify-linkage-design.mjs`（`--design` 可重复、`--strict` 要求点位全接入、`--motion` 只报告命中）接入 CI，夹具为塔（config 派生）与工位（brief 派生）各一份；新增机型族必须让它 PASS 并把设计 JSON 加进 CI。
    (d) 人读契约固化在 `docs/desktop/LINKAGE-CONTRACT.md`（分层、判据表、4 步接入清单、三类机型对照、诚实边界）。
    (e) 边界不变：联动仍是示意级；塔升降通道/板不动/塔无 sequence/输送线仅同名 id 映射仍按原样登记，不得据本合同宣称机构可行或 PLC 已生成。
+11. R18（2026-12-09）：缓存塔补执行机构与 PLC 可生成性，并把「点位定义」统一到一处。
+   (a) 塔不再声明 `actuators: []`：`buildBufferTowerDesign` 给出升降台（双线圈 `DO-TOWER-LIFT-UP/DOWN`）与方向化限位（`DI-TOWER-LIFT-UP-POS/DOWN-POS`）+ 层位（`DI-TOWER-LIFT-LEVEL`），行程按塔参数派生 `(层数−1)×层距`。这是把塔的既有升降轴（几何已有）落到 config，不是新增机构。
+   (b) 行程上限：校验器只对 `bufferTower.kind='tower'` 放宽到派生值（16 层 2700 mm），其它机型仍 2000 mm 上限；建造器在参数非法时不抛错（判定留给校验/建模入口）。
+   (c) 点位定义单一来源：`machineExtraPointDefinitions`（塔的升降/层位/层光电）同时被预检、变量表、点位表消费；预检对 config 已定义的点跳过，避免 ADDRESS_DUPLICATE。修掉「变量表有、预检说不存在」。
+   (d) 结果：塔 PLC 可生成——2 步（上行/下行）、11 文件、每步有方向化到位等待、程序↔3D 对账 0 缺口；验收脚本新增 `--plc`，塔与工位夹具均 `plc=generated`。
+   (e) 仍未解决的塔问题（不得夸大）：台面升降通道 60 处运动包络命中（机构缺口）、工件板不随台面移动、塔只有「升降往返」两脚步序——**没有板进出/层间转移的工艺步序**，也没有层数目标址（`DI-TOWER-LIFT-LEVEL` 只当层位反馈，未做多段标定）。

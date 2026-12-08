@@ -87,12 +87,12 @@ registerMachineGeometryBuilder({
 |---|---|---|---|
 | 工位机型（`station-generator`） | 几何生成器直接写 `points`（分度/夹爪/气缸） | 按执行机构 | 点位与 io-map 同源 |
 | 输送/转向/移载（`conveyor-assembly`） | 几何轴按同名 id 从 `config.actuators` 取 | `turner-lift/rotary`、`transfer-lift/push` | 单点驱动走「去程亮、回程空」 |
-| 缓存塔（`buffer-tower-assembly`） | `bufferTowerIoPoints`：2 路升降 + 层位 + 逐层光电 | `tower-lift` | 板不随机台移动；台面升降通道未打通 |
+| 缓存塔（`buffer-tower-assembly`） | config 声明升降台 + 方向化限位 + 层位，逐层光电由 `bufferTowerIoPoints` 补 | `tower-lift` | PLC 可生成（升降往返 2 步）；板不随机台移动、台面升降通道未打通 |
 
 ## 6. 诚实边界（不要用联动结论替代这些验证）
 
 - 联动是**示意级**：线性插值逐帧位姿，无伺服曲线/加减速/动力学；不代表节拍或机构动力学等价。
 - 运动包络命中（如缓存塔 60 处台面×层托板）是**真实机构缺口**，只做告警，不阻塞播放，也不代表可行。
-- 缓存塔仍无 `sequence`：点位表有了，PLC 程序仍生成不出来（这是下一步，不是联动的锅）。
+- 缓存塔的 PLC 程序现在能生成，但它只是**升降往返两步**（上行→到位→下行→到位）；板进出、层间转移与层目标址标定仍未建模，不能当完整塔节拍用。
 - 输送线族「轴 → config 点位」只覆盖同名 id；其它命名需要显式映射表（登记在 SLICES.yaml）。
 - 点位绑定只说明「点位表里有这个点」，不等于「PLC 程序已生成且验证过」。

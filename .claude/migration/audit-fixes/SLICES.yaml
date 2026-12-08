@@ -195,3 +195,13 @@ slices:
     contracts: [任意设计 JSON → PASS/FAIL；strict 要求点位全接入；无参数/坏设计必须非零退出]
     verification_commands: [node scripts/verify-linkage-design.mjs --design ../docs/desktop/eval/tower-16-design.json --design ../docs/desktop/eval/cell-3st-design.json --strict --motion, npm test]
     notes: 实测塔 axes=1 steps=2 points=3/3 cycleMs=13500 motionHits=60；工位 axes=6 steps=6 points=6/6 cycleMs=1633；CI unit job 已加该步骤。
+  - id: tower-plc-model
+    type: implementation
+    status: done
+    owner: lead
+    touched_paths: [desktop/src/machine/buffer-tower-assembly.ts, desktop/src/machine/model-builders.ts, desktop/src/machine/validate.ts, desktop/src/plcgen/io.ts, desktop/src/plcgen/precheck.ts, desktop/test/machine/buffer-tower-plc.test.mjs, desktop/test/machine/buffer-tower-io.test.mjs, desktop/scripts/verify-linkage-design.mjs, docs/desktop/eval/tower-16-design.json, .github/workflows/ci.yml]
+    contracts: [塔点位于预检/变量表/点位表同源；方向化限位给出等待；塔 PLC 可生成 2 步 11 文件]
+    deletion_targets: [塔的 config.actuators/sensors 空数组、预检与变量表各写一份点位定义]
+    verification_commands: [node --test test/machine/buffer-tower-plc.test.mjs test/machine/buffer-tower-io.test.mjs, node scripts/verify-linkage-design.mjs --design ../docs/desktop/eval/tower-16-design.json --design ../docs/desktop/eval/cell-3st-design.json --strict --motion --plc, npm test, npm run build:ext]
+    risks: [塔只有升降往返两步，缺少板进出/层间转移工艺步序；台面升降通道未打通]
+    notes: 实测 generated=true / files=11 / pointsWithWait=2 / 对账 gaps=0；8 层塔同样成立（行程 1260）。

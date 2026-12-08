@@ -776,7 +776,11 @@ export function bufferTowerIoPoints(params: ResolvedBufferTowerParams): BufferTo
   const points: BufferTowerIoPoint[] = [
     { point: 'DO-TOWER-LIFT-UP', area: 'output', purpose: '升降上行', comment: '输出 DO-TOWER-LIFT-UP；缓存塔升降上行（双线圈）' },
     { point: 'DO-TOWER-LIFT-DOWN', area: 'output', purpose: '升降下行', comment: '输出 DO-TOWER-LIFT-DOWN；缓存塔升降下行（双线圈）' },
-    { point: 'DI-TOWER-LIFT-LEVEL', area: 'input', purpose: '升降层位', comment: '输入 DI-TOWER-LIFT-LEVEL；升降层位检测（轴当前层）' }
+    // 上行/下行到位限位：没有它们，升降步序就是开环的（只能靠时间猜）。
+    // 与 turner/transfer 家族的「到位/原位」两个限位同一口径。
+    { point: 'DI-TOWER-LIFT-UP-POS', area: 'input', purpose: '上行到位', comment: '输入 DI-TOWER-LIFT-UP-POS；升降台上行到位限位' },
+    { point: 'DI-TOWER-LIFT-DOWN-POS', area: 'input', purpose: '下行到位', comment: '输入 DI-TOWER-LIFT-DOWN-POS；升降台下行到位（第 1 层）' },
+    { point: 'DI-TOWER-LIFT-LEVEL', area: 'input', purpose: '升降层位', comment: '输入 DI-TOWER-LIFT-LEVEL；升降层位检测（轴当前层，编码/多段）' }
   ];
   for (let level = 1; level <= levels; level += 1) {
     points.push({

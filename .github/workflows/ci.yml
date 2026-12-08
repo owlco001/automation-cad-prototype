@@ -54,7 +54,7 @@ jobs:
           node scripts/verify-linkage-design.mjs
           --design ../docs/desktop/eval/tower-16-design.json
           --design ../docs/desktop/eval/cell-3st-design.json
-          --strict --motion
+          --strict --motion --plc
       # FeatureTree 契约服务（自起服务、FT_PORT=0，跑完自动关）
       - name: 契约服务验收（featuretree-service）
         timeout-minutes: 5

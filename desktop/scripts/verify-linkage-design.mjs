@@ -23,12 +23,16 @@ import { resolve } from 'node:path';
 import { resolveMachineGeometry } from '../src/machine/machine-geometry.ts';
 import { buildLinkageDocument } from '../src/machine/linkage-document.ts';
 import { describeLinkageErrors, validateLinkageGeometry } from '../src/machine/linkage-contract.ts';
+import { buildLinkage } from '../src/machine/linkage.ts';
+import { convertLinkagePerStation } from '../src/plcgen/per-station.ts';
+import { planPlcGaps, repairPlcConfig } from '../src/plcgen/machine-gaps.ts';
 
 const args = process.argv.slice(2);
 const designPaths = [];
 const issues = [];
 let strict = false;
 let motion = false;
+let plc = false;
 let frames = 60;
 
 for (let index = 0; index < args.length; index += 1) {
@@ -47,6 +51,8 @@ for (let index = 0; index < args.length; index += 1) {
     strict = true;
   } else if (arg === '--motion') {
     motion = true;
+  } else if (arg === '--plc') {
+    plc = true;
   } else {
     issues.push(`未知参数：${arg}`);
   }
@@ -54,7 +60,7 @@ for (let index = 0; index < args.length; index += 1) {
 
 if (issues.length > 0 || designPaths.length === 0) {
   for (const issue of issues) console.error(`LINKAGE_DESIGN_USAGE_FAIL ${issue}`);
-  console.error('用法：node scripts/verify-linkage-design.mjs --design <design.json> [--design ...] [--frames N] [--strict] [--motion]');
+  console.error('用法：node scripts/verify-linkage-design.mjs --design <design.json> [--design ...] [--frames N] [--strict] [--motion] [--plc]');
   process.exit(2);
 }
 
@@ -128,13 +134,40 @@ for (const path of designPaths) {
     continue;
   }
 
+  // `--plc`：顺带跑一次 PLC 体检（缺口补齐 → 逐工位转换 → 对账）。
+  // 有运动轴却生成不出程序，是点位/等待缺口，不是联动问题；`--strict` 时按失败处理。
+  let plcText = '';
+  if (plc) {
+    try {
+      const plan = planPlcGaps(config);
+      const repair = repairPlcConfig(config, plan);
+      const conversion = convertLinkagePerStation(buildLinkage(geometry), repair.config, { namePrefix: 'audit' });
+      const stationWait = (conversion.stationAudits ?? []).reduce((sum, entry) => sum + (entry.pointsWithWait ?? 0), 0);
+      plcText = ` plc=${conversion.generated ? 'generated' : 'blocked'} plcSteps=${conversion.sequenceSteps} plcFiles=${conversion.files} plcWaits=${stationWait}`;
+      if (!conversion.generated && strict) {
+        const reason = (conversion.generateErrors ?? []).map((error) => error.code).join(',') || 'PL_NOT_GENERATED';
+        console.error(`LINKAGE_DESIGN_ISSUE file=${path} code=PLC_NOT_GENERATED message=${reason}`);
+        failed += 1;
+        continue;
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      if (strict) {
+        console.error(`LINKAGE_DESIGN_ISSUE file=${path} code=PLC_FAILED message=${reason}`);
+        failed += 1;
+        continue;
+      }
+      plcText = ' plc=blocked';
+    }
+  }
+
   const motionText = document.motion
     ? ` motionHits=${(document.motion.suspects ?? []).length}`
     : '';
   console.log(
     `LINKAGE_DESIGN_OK file=${path} axes=${document.axisCount} steps=${document.stepCount} `
     + `points=${document.io.bound.length}/${document.io.points.length} frames=${document.frames.length} `
-    + `cycleMs=${document.cycleMs}${motionText}${notes.length > 0 ? ` note=${notes.join('|')}` : ''}`
+    + `cycleMs=${document.cycleMs}${motionText}${plcText}${notes.length > 0 ? ` note=${notes.join('|')}` : ''}`
   );
 }
 

@@ -267,14 +267,19 @@ function positiveNumber(value: unknown, fallback: number, label: string, path: s
   return number;
 }
 
-function actuatorTravel(value: unknown, id: string, path: string): number {
+/**
+ * 行程上限。默认全局 2000 mm；**缓存塔例外**：升降台行程由塔参数派生
+ * `(层数−1)×层距`（16 层 = 2700 mm），它不是可以按「通用气缸」夹紧的数。
+ * 只在 config.bufferTower.kind='tower' 时放宽到该派生值，别的机型不受影响。
+ */
+function actuatorTravel(value: unknown, id: string, path: string, maxMm: number = MAX_ACTUATOR_TRAVEL_MM): number {
   const number = value === undefined ? DEFAULT_ACTUATOR_TRAVEL_MM : value;
   if (typeof number !== 'number' || !Number.isFinite(number)) {
     fail('CONFIG_SHAPE', path, `执行机构「${id}」行程必须是有限数`);
   }
   if (number <= 0) fail('CONFIG_SHAPE', path, `执行机构「${id}」travelMm 必须大于 0`);
-  if (number < MIN_ACTUATOR_TRAVEL_MM || number > MAX_ACTUATOR_TRAVEL_MM) {
-    fail('CONFIG_SHAPE', path, `执行机构「${id}」行程必须在 ${MIN_ACTUATOR_TRAVEL_MM}–${MAX_ACTUATOR_TRAVEL_MM} mm 范围内`);
+  if (number < MIN_ACTUATOR_TRAVEL_MM || number > maxMm) {
+    fail('CONFIG_SHAPE', path, `执行机构「${id}」行程必须在 ${MIN_ACTUATOR_TRAVEL_MM}–${maxMm} mm 范围内`);
   }
   return number;
 }
@@ -350,6 +355,15 @@ function parseConfig(value: unknown): MachineConfig {
     pointSet.add(key);
   };
 
+  // 缓存塔的升降行程上限按塔参数派生（见 actuatorTravel 注释）；其它机型仍是全局上限。
+  const towerBlock = isRecord(record.bufferTower) ? record.bufferTower : null;
+  const towerLevels = towerBlock && towerBlock.kind === 'tower' ? Number(towerBlock.levels) : Number.NaN;
+  const towerPitch = towerBlock ? Number(towerBlock.layerPitchMm ?? 180) : Number.NaN;
+  const towerTravelCap = Number.isFinite(towerLevels) && Number.isFinite(towerPitch) && towerLevels > 1 && towerPitch > 0
+    ? (towerLevels - 1) * towerPitch
+    : 0;
+  const maxTravelMm = Math.max(MAX_ACTUATOR_TRAVEL_MM, towerTravelCap);
+
   const actuators = rawActuators.map((raw, index): ActuatorConfig => {
     const path = `config.actuators[${index}]`;
     if (!isRecord(raw)) fail('CONFIG_SHAPE', path, `机型配置 actuators[${index}] 必须是对象`);
@@ -395,7 +409,7 @@ function parseConfig(value: unknown): MachineConfig {
         fail('CONFIG_SHAPE', `${path}.travelSource`, `执行机构「${id}」旋转轴不能携带直线行程来源 travelSource`);
       }
     } else {
-      normalized.travelMm = actuatorTravel(raw.travelMm, id, `${path}.travelMm`);
+      normalized.travelMm = actuatorTravel(raw.travelMm, id, `${path}.travelMm`, maxTravelMm);
       if (raw.travelSource !== undefined) {
         if (raw.travelSource !== 'engineer-input') {
           fail('CONFIG_SHAPE', `${path}.travelSource`, `执行机构「${id}」travelSource 必须是 engineer-input`);

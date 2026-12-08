@@ -7,8 +7,40 @@
     "stations": [
       "进出料"
     ],
-    "actuators": [],
-    "sensors": [],
+    "actuators": [
+      {
+        "id": "tower-lift",
+        "name": "升降台",
+        "kind": "cylinder",
+        "station": "进出料",
+        "extendPoint": "DO-TOWER-LIFT-UP",
+        "retractPoint": "DO-TOWER-LIFT-DOWN",
+        "travelMm": 2700,
+        "durationMs": 13500
+      }
+    ],
+    "sensors": [
+      {
+        "id": "tower-lift-up-pos",
+        "point": "DI-TOWER-LIFT-UP-POS",
+        "part": "tower-lift",
+        "station": "进出料",
+        "direction": "extend"
+      },
+      {
+        "id": "tower-lift-down-pos",
+        "point": "DI-TOWER-LIFT-DOWN-POS",
+        "part": "tower-lift",
+        "station": "进出料",
+        "direction": "retract"
+      },
+      {
+        "id": "tower-lift-level",
+        "point": "DI-TOWER-LIFT-LEVEL",
+        "part": "tower-lift",
+        "station": "进出料"
+      }
+    ],
     "bufferTower": {
       "kind": "tower",
       "towers": 1,

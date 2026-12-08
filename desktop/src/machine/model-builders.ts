@@ -20,6 +20,7 @@ import {
   BUFFER_TOWER_PITCH_CLEARANCE_MM,
   BUFFER_TOWER_SECTION_LIMITS,
   MAX_BUFFER_TOWER_LEVELS,
+  bufferTowerParamsFromConfig,
   isBufferTowerConfig,
   normalizeBufferTowerConfig,
   type MachineBufferTowerConfig
@@ -489,18 +490,44 @@ export function bufferTowerModelParams(config: MachineBufferTowerConfig): Record
  * `panel/inbound/frame` 是三层对象，走 params 会被静默过滤掉 —— 重开工程只剩
  * `levels/layerPitchMm`，用户以为参数在、其实几何参数已经丢了。
  *
- * 字段给到刚好能过 `validateMachineDesign`：塔的第 1 层就是那条输送线，动作在驱动
- * 电机上，所以 `actuators: []`；`conveyor` 故意**不给**——`bufferTower` 与
- * `conveyor.layers>1` 并存是配置层明令禁止的（`BUFFER_TOWER_INVALID`）。
+ * 字段给到刚好能过 `validateMachineDesign`：塔的第 1 层就是那条输送线，传动在驱动电机上，
+ * 但**升降台是真执行机构**（双线圈 + 上行/下行到位限位 + 层位反馈）——以前写成
+ * `actuators: []` 让塔在 PLC 侧永远「没有动作」，步序只能开环或干脆生成不出来。
+ * `conveyor` 故意**不给**——`bufferTower` 与 `conveyor.layers>1` 并存是配置层明令禁止的（`BUFFER_TOWER_INVALID`）。
  */
 export function buildBufferTowerDesign(config: MachineBufferTowerConfig): Record<string, unknown> {
+  // 行程只做「有就用」：参数不合法时**不在这里抛错** —— 判定属于校验/建模入口，
+  // 建造器提前抛会让调用方拿到异常而不是结构化缺口（buffer-tower-model 用例盯着这一点）。
+  let liftTravelMm: number | undefined;
+  try {
+    liftTravelMm = bufferTowerParamsFromConfig({ bufferTower: config }).liftTravelMm;
+  } catch {
+    liftTravelMm = undefined;
+  }
   return {
     config: {
       id: `buffer-tower-${config.levels}l`,
       name: `缓存塔 ${config.levels} 层`,
       stations: ['进出料'],
-      actuators: [],
-      sensors: [],
+      actuators: [
+        {
+          id: 'tower-lift',
+          name: '升降台',
+          kind: 'cylinder',
+          station: '进出料',
+          extendPoint: 'DO-TOWER-LIFT-UP',
+          retractPoint: 'DO-TOWER-LIFT-DOWN',
+          ...(liftTravelMm === undefined ? {} : { travelMm: liftTravelMm }),
+          ...(liftTravelMm === undefined ? {} : { durationMs: Math.round((liftTravelMm / 200) * 1000) })
+        }
+      ],
+      sensors: [
+        // 方向化限位：转换器按 direction 挑「这一步的到位判据」，两个方向各一个。
+        { id: 'tower-lift-up-pos', point: 'DI-TOWER-LIFT-UP-POS', part: 'tower-lift', station: '进出料', direction: 'extend' },
+        { id: 'tower-lift-down-pos', point: 'DI-TOWER-LIFT-DOWN-POS', part: 'tower-lift', station: '进出料', direction: 'retract' },
+        // 层位反馈没有方向语义，只做层号读值（不参与到位判定）。
+        { id: 'tower-lift-level', point: 'DI-TOWER-LIFT-LEVEL', part: 'tower-lift', station: '进出料' }
+      ],
       bufferTower: config
     }
   };

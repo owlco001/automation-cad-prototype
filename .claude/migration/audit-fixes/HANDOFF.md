@@ -117,3 +117,12 @@
 - CI unit job 新增「联动几何合同（任意设计 JSON）」步骤（塔 + 工位夹具，strict + motion）；新机型族上线必须让它 PASS 并加夹具。
 - 人读契约：`docs/desktop/LINKAGE-CONTRACT.md`（分层、判据表、4 步接入清单、三类机型对照、诚实边界）。新增夹具：`docs/desktop/eval/tower-16-design.json`、`docs/desktop/eval/cell-3st-design.json`。
 - 仍未解决（与 R16 相同，不得夸大）：塔升降通道 60 处命中、板不随轴移动、塔无 sequence 无法生成 PLC 程序、输送线轴→点位仅同名 id 映射。
+
+## Latest: R18 缓存塔 PLC 可生成 + 点位定义单一来源 — 2026-12-09
+- 塔补执行机构：`buildBufferTowerDesign` 声明升降台（`DO-TOWER-LIFT-UP/DOWN`，双线圈）+ 方向化限位（`DI-TOWER-LIFT-UP-POS/DOWN-POS`）+ 层位（`DI-TOWER-LIFT-LEVEL`），行程 `(层数−1)×层距`；16 层 2700 mm、8 层 1260 mm。
+- 校验器：行程上限只对 `bufferTower.kind='tower'` 放宽到派生值，其它机型仍 2000 mm；建造器参数非法时不抛错（判定留给校验/建模入口），`buffer-tower-model` 既有负例恢复通过。
+- 点位定义单一来源：`machineExtraPointDefinitions` 被预检/变量表/点位表共同消费，预检对 config 已定义点去重（修 ADDRESS_DUPLICATE 与「变量表有、预检说不存在」）。点位表 21 行（2 出 + 2 限位 + 层位 + 16 层光电）。
+- 结果：塔 PLC **可生成** —— `generated=true`、2 步、11 文件、每步带方向化到位等待、程序↔3D 对账 `gaps=0`、`pointsWithWait=2`。
+- 验收脚本新增 `--plc`：`LINKAGE_DESIGN_OK tower-16 ... plc=generated plcSteps=2 plcFiles=11 plcWaits=2`；工位夹具 `plc=generated plcSteps=6 plcFiles=33 plcWaits=6`；CI 步骤加 `--plc`。
+- 新增测试 `test/machine/buffer-tower-plc.test.mjs`（5 例：执行机构声明/点位同源/方向化等待/生成与对账/8 层成立）；全量套件 **4007 tests / 4004 pass / 3 skip / 0 fail**。
+- 仍未解决：台面升降通道 60 处运动包络命中（机构缺口）、工件板不随台面移动、塔只有升降往返两步骤序（没有板进出/层间转移，也没有层目标址标定）。
