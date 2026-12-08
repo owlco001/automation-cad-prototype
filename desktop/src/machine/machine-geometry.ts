@@ -455,11 +455,61 @@ function workpiecePart(transfer: TransferLayout): GeomPart {
   };
 }
 
+/**
+ * 几何轴 id → config 执行机构的驱动点位。
+ *
+ * 为什么必须从 config 取：输送线族的几何轴（`transfer-lift` / `transfer-push` /
+ * `turner-lift` / `turner-rotary`）以前把中文标签（"顶升到位"）塞进 `points`，
+ * 而 PLC 点位表里真正存在的是 `config.actuators[].point`（`ST-TRANSFER-LIFT` 等）。
+ * 两边不同源 → 联动点位显示成「未接入 PLC」。
+ *
+ * 只在 **id 精确相同** 时才绑定：几何轴与 config 执行机构同名是既有约定
+ * （见 `transfer-unit.test.mjs` / `conveyor-turner.test.mjs`），不做模糊匹配、
+ * 不按名称猜；查不到就返回 undefined，由调用方留空并让面板如实标注。
+ */
+function axisDriveBindings(config: unknown): (actuatorId: string) => { extend?: string; retract?: string } | undefined {
+  const byId = new Map<string, { extend?: string; retract?: string }>();
+  const actuators = (config as { actuators?: unknown })?.actuators;
+  if (Array.isArray(actuators)) {
+    for (const raw of actuators) {
+      if (!raw || typeof raw !== 'object') continue;
+      const record = raw as Record<string, unknown>;
+      if (typeof record.id !== 'string' || record.id === '') continue;
+      const binding: { extend?: string; retract?: string } = {};
+      if (typeof record.extendPoint === 'string' && record.extendPoint !== '') binding.extend = record.extendPoint;
+      if (typeof record.retractPoint === 'string' && record.retractPoint !== '') binding.retract = record.retractPoint;
+      // 单点驱动（一个输出管两个方向）只填 extend：回程没有独立输出，不能伪造一个。
+      if (binding.extend === undefined && typeof record.point === 'string' && record.point !== '') {
+        binding.extend = record.point;
+      }
+      if (binding.extend !== undefined || binding.retract !== undefined) byId.set(record.id, binding);
+    }
+  }
+  return (actuatorId: string) => byId.get(actuatorId);
+}
+
+/** 把驱动点位与人工说明装到轴上：points 只放 IO 点号，label 只放中文。 */
+function driveOf(
+  binding: { extend?: string; retract?: string } | undefined,
+  labels: { extend?: string; retract?: string }
+): Pick<GeomMovingAxis, 'points' | 'labels' | 'point'> {
+  const points: GeomMovingAxis['points'] = {};
+  if (binding?.extend) points.extend = binding.extend;
+  if (binding?.retract) points.retract = binding.retract;
+  return {
+    points,
+    labels,
+    // 轴自己的点位：单点驱动就用那个驱动点；多线圈没有唯一身份，不填。
+    ...(binding?.extend && binding.retract === undefined ? { point: binding.extend } : {})
+  };
+}
+
 function conveyorMovingAxes(
   parts: readonly ConveyorPart[],
   turner: TurnerLayout | null,
   stationId: string,
-  transfer: TransferLayout | null = null
+  transfer: TransferLayout | null = null,
+  bindingFor: (actuatorId: string) => { extend?: string; retract?: string } | undefined = () => undefined
 ): GeomMovingAxis[] {
   const axes: GeomMovingAxis[] = [];
   if (!turner && !transfer) return axes;
@@ -484,7 +534,7 @@ function conveyorMovingAxes(
         rangeDeg: 0,
         home: 'retracted',
         durationMs: Math.round(transfer.liftSeconds * 1000),
-        points: { extend: '顶升到位', retract: '顶升原位' },
+        ...driveOf(bindingFor('transfer-lift'), { extend: '顶升到位', retract: '顶升原位' }),
         ...(workpiecePickupGapMm > 0
           ? { partPickupGapMm: { [WORKPIECE_PART_ID]: workpiecePickupGapMm } }
           : {})
@@ -507,7 +557,7 @@ function conveyorMovingAxes(
         rangeDeg: 0,
         home: 'retracted',
         durationMs: Math.round(transfer.pushSeconds * 1000),
-        points: { extend: '移载到位', retract: '移载回位' }
+        ...driveOf(bindingFor('transfer-push'), { extend: '移载到位', retract: '移载回位' })
       });
     }
     return axes;
@@ -529,7 +579,7 @@ function conveyorMovingAxes(
       rangeDeg: turner.angleDeg,
       home: 'zero',
       durationMs: Math.round(turner.rotateSeconds * 1000),
-      points: { point: '转向分度' }
+      ...driveOf(bindingFor('turner-rotary'), { extend: '转向分度' })
     });
   }
   const lift = liftPartIds(parts);
@@ -546,7 +596,7 @@ function conveyorMovingAxes(
       rangeDeg: 0,
       home: 'retracted',
       durationMs: Math.round(turner.liftSeconds * 1000),
-      points: { extend: '顶升到位', retract: '顶升回落' }
+      ...driveOf(bindingFor('turner-lift'), { extend: '顶升到位', retract: '顶升回落' })
     });
   }
   return axes;
@@ -869,7 +919,7 @@ export function conveyorGeometryFromParts(
   const stationId = options.stationId ?? '';
   const turner = turnerLayout(params);
   const transfer = transferLayout(params);
-  const axes = conveyorMovingAxes(parts, turner, stationId, transfer);
+  const axes = conveyorMovingAxes(parts, turner, stationId, transfer, axisDriveBindings(config));
   const liftIds = new Set(liftPartIds(parts));
   const rotaryIds = new Set(rotaryPartIds(parts));
   const transferLiftIds = new Set(transferLiftPartIds(parts));

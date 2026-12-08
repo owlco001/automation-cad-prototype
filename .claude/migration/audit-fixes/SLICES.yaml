@@ -145,7 +145,7 @@ slices:
     notes: 六工位 brief 路径回归 12 轴/12 步/1890 ms/0 未接入；缓存塔 design 路径 1 轴/2 步/13500 ms/2 未接入/60 处运动包络命中。
   - id: linkage-point-mapping
     type: implementation
-    status: proposed
+    status: done
     owner: lead
     findings: [R16-followup]
     touched_paths: [desktop/src/machine/machine-geometry.ts, desktop/src/plcgen/linkage-program.ts, desktop/test/machine/linkage-document.test.mjs]
@@ -155,3 +155,19 @@ slices:
     verification_commands: [node --test test/machine/linkage-document.test.mjs test/machine/conveyor-turner.test.mjs test/machine/transfer-unit.test.mjs, npm test, npm run build:ext]
     risks: [config.actuators 与几何轴 id 不一定同名，需要显式映射表, 缓存塔仍无 PLC 点位模型]
     notes: 现在 transfer-lift/push、turner-lift/rotary 的 points 是「顶升到位」这类中文标签，联动面板显示为未接入 PLC。
+  - id: tower-io-model
+    type: implementation
+    status: done
+    owner: lead
+    touched_paths: [desktop/src/machine/buffer-tower-assembly.ts, desktop/src/plcgen/io.ts, desktop/src/machine/linkage-document.ts, desktop/test/machine/buffer-tower-io.test.mjs, desktop/test/machine/linkage-document.test.mjs]
+    contracts: [缓存塔点位表含 2 路升降输出 + 层位 + 逐层光电；非塔机型地址分配不变]
+    verification_commands: [node --test test/machine/buffer-tower-io.test.mjs test/machine/linkage-document.test.mjs, npm test, npm run build:ext]
+    notes: 16 层 19 行（I0.0..I2.0 + Q0.0/Q0.1）；联动把 DO-TOWER-LIFT-UP/DOWN 与 DI-TOWER-LIFT-LEVEL 标为已接入。
+  - id: qt-linkage-design
+    type: implementation
+    status: done
+    owner: lead
+    touched_paths: [qt-client/src/MainWindow.h, qt-client/src/MainWindow.cpp, qt-client/src/main.cpp, docs/desktop/eval/tower-16-design.json, .github/workflows/ci.yml]
+    contracts: [Qt 联动支持 --design <file>；brief 路径行为不变；CI OCCT job 增加塔设计联调自检]
+    verification_commands: [cmake --build with OCCT, xvfb-run automationcad-qt --linkage-selftest --design docs/desktop/eval/tower-16-design.json]
+    notes: 实测 FT_QT_LINKAGE_OK frames=120 cycleMs=13500 axes=1 ioMissing=0 motionSuspects=60；brief 路径仍 12 轴/1890 ms。

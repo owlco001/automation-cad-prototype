@@ -128,6 +128,13 @@ public:
 
     /// 3D 联动调试：取 desktop 的运动时间线（含预生成帧）。客户端不自己算运动。
     bool loadLinkage(const QString &brief, QJsonObject *linkage, QString *error);
+    /// 按**已保存的机型设计**取联动（任意机型：工位 / 输送线 / 缓存塔）。
+    /// 与 brief 路径的区别只在管线入参（`--design <file>` 而不是 `--brief "..."`）。
+    bool loadLinkageFromDesign(const QString &designPath, QJsonObject *linkage, QString *error);
+    /// 自检/截图用：按入参取整份管线文档（geometry + linkage），供 3D 视口与联动窗口共用。
+    /// `inputFlag` 只接受 `--brief` / `--design`，其它值直接失败（不许猜）。
+    bool loadMachineDocument(const QString &inputFlag, const QString &input,
+                             QJsonObject *document, QString *error);
     /// 自检用：把第 index 帧套到视口上，返回被摆动的零件数
     int applyLinkageFrameForTest(const QJsonObject &linkage, int index);
     /// PLC 体检：缺口诊断 / 补齐 / 步序 / 程序↔3D 对账（不需要 OCCT）

@@ -293,6 +293,10 @@ jobs:
           run linkage --linkage-selftest "$BRIEF"
           grep -qE "FT_QT_LINKAGE_STEP_OK boundaries=" /tmp/occt-linkage.log
           grep -qE "FT_QT_LINKAGE_OK .*ioMissing=0" /tmp/occt-linkage.log
+          # 任意机型：按设计文件出联动（缓存塔没有 brief，这条是它唯一的 3D 联动入口）
+          run linkage-design --linkage-selftest --design docs/desktop/eval/tower-16-design.json
+          grep -qE "FT_QT_LINKAGE_STEP_OK boundaries=" /tmp/occt-linkage-design.log
+          grep -qE "FT_QT_LINKAGE_OK .*ioMissing=0" /tmp/occt-linkage-design.log
   # Windows 侧一直只有老王人工验证，仓库里没有任何 Windows 产物。
   # 这个 job 至少保证「Windows 上能编译」这件事不再靠人肉发现。
   qt-windows:

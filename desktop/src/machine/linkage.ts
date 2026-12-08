@@ -129,12 +129,27 @@ export function buildLinkage(geometry: any, options: { cycleMs?: number } = {}):
       const amount = axis.kind === 'rotary' ? Number(axis.rangeDeg) || 0 : Number(axis.strokeMm) || 0;
       const forward = axis.points?.extend;
       const reverse = axis.points?.retract;
-      const phases = forward && reverse && axis.kind !== 'rotary'
-        ? [
-            { start: cursor, end: cursor + duration / 2, io: [forward], direction: 'extend' as const },
-            { start: cursor + duration / 2, end: cursor + duration, io: [reverse], direction: 'retract' as const }
-          ]
-        : [{ start: cursor, end: cursor + duration, io: ioOf(axis), direction: undefined }];
+      /**
+       * 阶段拆法：
+       * - 双线圈（extend + retract，非旋转）：伸出点亮 forward、缩回点亮 reverse；
+       * - 单点驱动且 home=retracted（输送线族的顶升/移载、单线圈气缸）：去程点驱动点，
+       *   **回程没有独立输出**（弹簧/重力/换向），所以回程阶段 `io` 为空 —— 不许把
+       *   同一个输出在回程再点亮一次（那等于声称程序里有一个不存在的回程线圈）；
+       * - 旋转与其余情况：单阶段。
+       */
+      const phases = axis.kind === 'rotary'
+        ? [{ start: cursor, end: cursor + duration, io: ioOf(axis), direction: undefined }]
+        : forward && reverse
+          ? [
+              { start: cursor, end: cursor + duration / 2, io: [forward], direction: 'extend' as const },
+              { start: cursor + duration / 2, end: cursor + duration, io: [reverse], direction: 'retract' as const }
+            ]
+          : forward && axis.home === 'retracted'
+            ? [
+                { start: cursor, end: cursor + duration / 2, io: [forward], direction: 'extend' as const },
+                { start: cursor + duration / 2, end: cursor + duration, io: [] as string[], direction: 'retract' as const }
+              ]
+            : [{ start: cursor, end: cursor + duration, io: ioOf(axis), direction: undefined }];
       for (const phase of phases) steps.push({
         stepNo: 0,
         actuatorId: axis.actuatorId,

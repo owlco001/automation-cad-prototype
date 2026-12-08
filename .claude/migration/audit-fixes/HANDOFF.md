@@ -97,3 +97,13 @@
 - 证据：新增/扩展测试 10 例（linkage-document 5、点位面板 2、`--design` 传参与临时清理 1、activeIO 透传 2）；全量 `npm test` **3992 / 3989 pass / 3 skip / 0 fail**；`npm run build:ext` exit 0；完整 Electron 冒烟 `SMOKE_MACHINE_LINKAGE_ACTIVE_OK axes=6 steps=6 points=6 unbound=0 frames=24` + 既有 `SMOKE_MACHINE_LINKAGE_OK axes=12 steps=12 frames=120 ioMissing=0`，`SMOKE_OK`，`remaining=[]`。
 - 播放循环与方案节拍对齐：`--design` 路径读取 `design.cycle.throughputPerMin`（apply_machine_design 落盘的那份），实测六工位设计 31.75 件/分钟 → 1890 ms，与 brief 路径一致；缺节拍时才回落「按轴时长推导」。
 - 仍未做：输送线族几何轴 → `config.actuators[].point` 映射（现显示未接入）；缓存塔 PLC 点位模型（`config.actuators/sensors` 为空，io-map 无行）；缓存塔台面升降通道（60 处命中属机构缺口）。
+
+## Latest: R16 收口（点位映射 / 缓存塔点位模型 / Qt 设计入口）— 2026-12-09
+- 输送线族点位：几何轴 `points` 从 `config.actuators` 按同名 id 精确取（`turner-lift`/`turner-rotary`/`transfer-lift`/`transfer-push`），中文说明移到 `labels`；实测转向机型 2 点位、移载机型 2 点位全部 `bound`，`missing=[]`。
+- 单点驱动回程：`home='retracted'` 的单点轴拆「去程点亮 + 回程 io 空」两阶段（不伪造回程线圈）；双线圈/旋转轴不变。既有 linkage 用例按新合同更新（气缸去程到行程、回程不再点亮输出）。
+- 缓存塔点位模型：`bufferTowerIoPoints` 声明 2 路升降输出 + `DI-TOWER-LIFT-LEVEL` + 逐层 `DI-TOWER-LAYER-<n>`，`collectIoRefs` 仅在 `bufferTower.kind==='tower'` 时追加；16 层 19 行（I0.0..I2.0 / Q0.0,Q0.1），8 层 11 行；非塔机型点位表不变。联动里塔的升降点位从「未接入」变为**已接入**，`motion` 60 处命中仍如实告警。
+- Qt 联动支持 `--design <design.json>`（brief 入口不变）：本地 OCCT 构建实测
+  `FT_QT_LINKAGE_OK frames=120 cycleMs=13500 axes=1 ioMissing=0 movedQuarter=1 movedMid=1 motionSuspects=60`；
+  brief 回归 `frames=120 cycleMs=1890 axes=12 ioMissing=0`。CI 的 Qt+OCCT job 新增塔设计自检（`docs/desktop/eval/tower-16-design.json`）。
+- 副产物：新增 `docs/desktop/eval/tower-16-design.json` 作为可复现的塔设计夹具。
+- 仍未解决：缓存塔台面升降通道（60 处运动包络命中＝真实机构缺口）、工件板不随轴移动、塔无 sequence 导致 PLC 程序仍不可生成；输送线族「轴→点位」只覆盖同名 id，其它命名仍需显式映射表。

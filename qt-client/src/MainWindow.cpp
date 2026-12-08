@@ -1049,6 +1049,37 @@ void MainWindow::openPlcAudit()
 
 bool MainWindow::loadLinkage(const QString &brief, QJsonObject *linkage, QString *error)
 {
+    QJsonObject document;
+    if (!loadMachineDocument(QStringLiteral("--brief"), brief, &document, error)) return false;
+    const QJsonObject linkageObject = document.value(QStringLiteral("linkage")).toObject();
+    if (linkageObject.isEmpty()) {
+        *error = tr("方案里没有 linkage（管线需 --linkage）");
+        return false;
+    }
+    *linkage = linkageObject;
+    return true;
+}
+
+bool MainWindow::loadLinkageFromDesign(const QString &designPath, QJsonObject *linkage, QString *error)
+{
+    QJsonObject document;
+    if (!loadMachineDocument(QStringLiteral("--design"), designPath, &document, error)) return false;
+    const QJsonObject linkageObject = document.value(QStringLiteral("linkage")).toObject();
+    if (linkageObject.isEmpty()) {
+        *error = tr("设计文件里没有 linkage（管线需 --linkage）");
+        return false;
+    }
+    *linkage = linkageObject;
+    return true;
+}
+
+bool MainWindow::loadMachineDocument(const QString &inputFlag, const QString &input,
+                                     QJsonObject *document, QString *error)
+{
+    if (inputFlag != QStringLiteral("--brief") && inputFlag != QStringLiteral("--design")) {
+        *error = tr("内部错误：不支持的管线入参 %1").arg(inputFlag);
+        return false;
+    }
     const PipelineScript pipeline = resolvePipelineScript();
     const QString script = pipeline.path;
     if (script.isEmpty() || !QFileInfo::exists(script)) {
@@ -1068,7 +1099,7 @@ bool MainWindow::loadLinkage(const QString &brief, QJsonObject *linkage, QString
     prepareNodeProcess(process, node);
     // 帧数给足 60 帧：Qt 只按帧播放，不插值
     process.start(node.program,
-                  {script, QStringLiteral("--brief"), brief,
+                  {script, inputFlag, input,
                    QStringLiteral("--with-geometry"), QStringLiteral("--linkage"),
                    QStringLiteral("--motion-check"),
                    QStringLiteral("--linkage-frames"), QStringLiteral("120")});
@@ -1091,12 +1122,7 @@ bool MainWindow::loadLinkage(const QString &brief, QJsonObject *linkage, QString
         *error = tr("管线输出不是 JSON");
         return false;
     }
-    const QJsonObject linkageObject = parsed.object().value(QStringLiteral("linkage")).toObject();
-    if (linkageObject.isEmpty()) {
-        *error = tr("方案里没有 linkage（管线需 --linkage）");
-        return false;
-    }
-    *linkage = linkageObject;
+    *document = parsed.object();
     return true;
 }
 

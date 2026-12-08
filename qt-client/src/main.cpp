@@ -444,7 +444,7 @@ int main(int argc, char *argv[]) {
     if (args.contains(QStringLiteral("--linkage-ui"))) {
         const int index = args.indexOf(QStringLiteral("--linkage-ui"));
         if (index + 1 >= args.size()) {
-            qCritical().noquote() << "FT_QT_LINKAGE_UI_FAIL 用法：--linkage-ui \"brief\" [--at <frame>]";
+            qCritical().noquote() << "FT_QT_LINKAGE_UI_FAIL 用法：--linkage-ui \"brief\" | --design <design.json> [--at <frame>]";
             return 2;
         }
         MainWindow window;
@@ -453,13 +453,22 @@ int main(int argc, char *argv[]) {
         QJsonObject document;
         QString error;
         int shapes = 0;
-        if (!window.designMachineFromBrief(args.at(index + 1), &document, &error)
-            || !window.renderMachineGeometry(document, &shapes, &error)) {
+        const int designArg = args.indexOf(QStringLiteral("--design"));
+        const bool fromDesign = designArg >= 0 && designArg + 1 < args.size();
+        if (fromDesign) {
+            // 任意机型：按已保存的设计出图（缓存塔/输送线没有 brief 可合成）
+            if (!window.loadMachineDocument(QStringLiteral("--design"), args.at(designArg + 1), &document, &error)
+                || !window.renderMachineGeometry(document, &shapes, &error)) {
+                qCritical().noquote() << "FT_QT_LINKAGE_UI_FAIL" << error;
+                return 1;
+            }
+        } else if (!window.designMachineFromBrief(args.at(index + 1), &document, &error)
+                   || !window.renderMachineGeometry(document, &shapes, &error)) {
             qCritical().noquote() << "FT_QT_LINKAGE_UI_FAIL" << error;
             return 1;
         }
-        QJsonObject linkage;
-        if (!window.loadLinkage(args.at(index + 1), &linkage, &error)) {
+        QJsonObject linkage = document.value(QStringLiteral("linkage")).toObject();
+        if (linkage.isEmpty() && !window.loadLinkage(args.at(index + 1), &linkage, &error)) {
             qCritical().noquote() << "FT_QT_LINKAGE_UI_FAIL" << error;
             return 1;
         }
@@ -484,7 +493,7 @@ int main(int argc, char *argv[]) {
     if (args.contains(QStringLiteral("--linkage-selftest"))) {
         const int index = args.indexOf(QStringLiteral("--linkage-selftest"));
         if (index + 1 >= args.size()) {
-            qCritical().noquote() << "FT_QT_LINKAGE_FAIL 用法：--linkage-selftest \"brief\"";
+            qCritical().noquote() << "FT_QT_LINKAGE_FAIL 用法：--linkage-selftest \"brief\" | --design <design.json>";
             return 2;
         }
         MainWindow window;
@@ -493,13 +502,17 @@ int main(int argc, char *argv[]) {
         QJsonObject document;
         QString error;
         int shapes = 0;
-        if (!window.designMachineFromBrief(args.at(index + 1), &document, &error)
-            || !window.renderMachineGeometry(document, &shapes, &error)) {
+        const int designArg = args.indexOf(QStringLiteral("--design"));
+        const bool fromDesign = designArg >= 0 && designArg + 1 < args.size();
+        const bool built = fromDesign
+            ? window.loadMachineDocument(QStringLiteral("--design"), args.at(designArg + 1), &document, &error)
+            : window.designMachineFromBrief(args.at(index + 1), &document, &error);
+        if (!built || !window.renderMachineGeometry(document, &shapes, &error)) {
             qCritical().noquote() << "FT_QT_LINKAGE_FAIL 视口未就绪：" << error;
             return 1;
         }
-        QJsonObject linkage;
-        if (!window.loadLinkage(args.at(index + 1), &linkage, &error)) {
+        QJsonObject linkage = document.value(QStringLiteral("linkage")).toObject();
+        if (linkage.isEmpty() && !window.loadLinkage(args.at(index + 1), &linkage, &error)) {
             qCritical().noquote() << "FT_QT_LINKAGE_FAIL 时间线不可用：" << error;
             return 1;
         }

@@ -1,0 +1,77 @@
+// 缓存塔的点位模型：塔身几何自带升降驱动与逐层到位光电，点位表必须如实反映它们。
+//
+// 这一层锁的是行为：行数随层数变化、地址按 I/Q 区连续分配、方向与归属正确；
+// 同时确认「别的机型一条都不多」（其它机型没有 bufferTower，地址分配逐字节不变）。
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildBufferTowerDesign } from '../../src/machine/model-builders.ts';
+import { buildMachineIoMap } from '../../src/machine/io-map.ts';
+
+function tower(levels) {
+  return buildBufferTowerDesign({
+    kind: 'tower',
+    towers: 1,
+    slotsPerTower: levels,
+    levels,
+    slotsPerLevel: 1,
+    layerPitchMm: 180,
+    panel: { lengthMm: 2278, widthMm: 1134, thicknessMm: 35, massKg: 32 },
+    inbound: { lengthMm: 2400, widthMm: 1200, beltHeightMm: 900 },
+    frame: { material: 'AL6063', sectionMm: 40 }
+  }).config;
+}
+
+test('16 层塔：2 路升降输出 + 层位 + 16 路层光电，地址连续且不重复', () => {
+  const io = buildMachineIoMap(tower(16));
+  assert.equal(io.rows.length, 19, '2 输出 + 1 层位 + 16 层光电');
+
+  const byPoint = new Map(io.rows.map((row) => [row.point, row]));
+  for (const point of ['DO-TOWER-LIFT-UP', 'DO-TOWER-LIFT-DOWN']) {
+    const row = byPoint.get(point);
+    assert.ok(row, `${point} 必须进点位表`);
+    assert.equal(row.direction, '输出');
+    assert.match(row.address, /^Q\d+\.\d+$/, `${point} 必须有 Q 区地址`);
+    assert.equal(row.station, '进出料');
+  }
+  const level = byPoint.get('DI-TOWER-LIFT-LEVEL');
+  assert.ok(level, '升降层位必须进点位表');
+  assert.equal(level.direction, '输入');
+  assert.match(level.address, /^I\d+\.\d+$/);
+
+  const layers = io.rows.filter((row) => /^DI-TOWER-LAYER-\d+$/.test(row.point));
+  assert.equal(layers.length, 16);
+  for (const row of layers) {
+    assert.equal(row.direction, '输入');
+    assert.match(row.address, /^I\d+\.\d+$/, `${row.point} 缺 I 区地址`);
+    assert.match(row.comment, /层到位光电/, `${row.point} 注释必须点明对应几何件`);
+  }
+
+  const addresses = io.rows.map((row) => row.address);
+  assert.equal(new Set(addresses).size, addresses.length, '地址不许重复');
+  // I 区与 Q 区各自从 0.0 起连续分配
+  const inputAddrs = io.rows.filter((row) => row.direction === '输入').map((row) => row.address);
+  assert.equal(inputAddrs[0], 'I0.0');
+  assert.equal(inputAddrs[inputAddrs.length - 1], `I${Math.floor((inputAddrs.length - 1) / 8)}.${(inputAddrs.length - 1) % 8}`);
+  const outputAddrs = io.rows.filter((row) => row.direction === '输出').map((row) => row.address);
+  assert.deepEqual(outputAddrs.slice().sort(), ['Q0.0', 'Q0.1']);
+});
+
+test('8 层塔：行数随层数变化，不把 16 层口径写死', () => {
+  const io = buildMachineIoMap(tower(8));
+  assert.equal(io.rows.length, 11);
+  assert.equal(io.rows.filter((row) => /^DI-TOWER-LAYER-\d+$/.test(row.point)).length, 8);
+});
+
+test('非塔机型不受影响：没有 bufferTower 时点位表里不出现塔点位', () => {
+  const config = {
+    id: 'cell-1',
+    name: '两工位锁螺丝机',
+    stations: ['工位1'],
+    actuators: [{ id: 'a1', name: '气缸1', kind: 'cylinder', station: '工位1', point: 'DO-A1' }],
+    sensors: [{ id: 's1', name: '到位1', kind: 'proximity', station: '工位1', point: 'DI-A1', part: 'a1' }]
+  };
+  const io = buildMachineIoMap(config);
+  assert.equal(io.rows.some((row) => row.point.startsWith('DO-TOWER-') || row.point.startsWith('DI-TOWER-')), false);
+  assert.deepEqual(io.rows.map((row) => row.point).sort(), ['DI-A1', 'DO-A1']);
+});

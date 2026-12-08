@@ -59,22 +59,24 @@ test('工位机型：时间线、帧、点位都能出，且点位全部绑定�
   assert.deepEqual(doc.warnings, []);
 });
 
-test('缓存塔：单轴两阶段可播，点位如实标注「未接入 PLC」，工件不动有告警', () => {
+test('缓存塔：单轴两阶段可播，升降点位已接入点位表，工件不动有告警', () => {
   const doc = towerDocument({ frameCount: 8 });
   assert.equal(doc.geometrySource, 'buffer-tower-assembly');
   assert.equal(doc.axisCount, 1);
   assert.equal(doc.steps.length, 2);
   assert.deepEqual(doc.steps.map((step) => step.direction), ['extend', 'retract']);
   assert.deepEqual(doc.io.used, ['DO-TOWER-LIFT-UP', 'DO-TOWER-LIFT-DOWN']);
-  assert.deepEqual(doc.io.bound, [], '缓存塔没有 config.actuators，点位表为空');
-  assert.deepEqual(doc.io.missing, ['DO-TOWER-LIFT-UP', 'DO-TOWER-LIFT-DOWN']);
-  assert.equal(doc.io.matched, 0);
+  // 缓存塔的点位模型（升降上行/下行 + 层位 + 逐层光电）现在进点位表，所以是已接入
+  // 轴身份点位（层位）也进面板：它是这条轴的点位，只是不被某一步点亮
+  assert.deepEqual(doc.io.bound.slice().sort(), ['DI-TOWER-LIFT-LEVEL', 'DO-TOWER-LIFT-DOWN', 'DO-TOWER-LIFT-UP']);
+  assert.deepEqual(doc.io.missing, []);
+  assert.equal(doc.io.matched, 3);
 
   // 人工说明在 label 里，不在点位里（历史上把中文塞进 points 的缺陷不许回来）
   assert.deepEqual(doc.steps.map((step) => step.label), ['到第 16 层', '回第 1 层（进出料）']);
   for (const point of doc.io.used) assert.doesNotMatch(point, /[\u4e00-\u9fa5]/, '点位名不许是中文标签');
 
-  assert.ok(doc.warnings.some((line) => line.includes('不在 PLC 点位表')));
+  assert.equal(doc.warnings.some((line) => line.includes('不在 PLC 点位表')), false, '塔的点位已进点位表');
   assert.ok(doc.warnings.some((line) => line.includes('工件不随运动轴移动')));
 
   // 台面确实被搬到顶层：行程 2700 mm
@@ -107,4 +109,44 @@ test('显式 cycleMs 生效并被如实标注来源', () => {
   assert.equal(doc.cycleMs, 4000);
   assert.equal(doc.cycleMsSource, 'caller');
   assert.equal(cellDocument({ frameCount: 4 }).cycleMsSource, 'computed-from-axis-durations');
+});
+
+const TURNER_BRIEF = '光伏板加工输送机：输送 2000mm 光伏板，线体长 6000mm、带宽 1200mm，需要把光伏板旋转 90° 改变方向，节拍 6 件/分钟';
+const TRANSFER_BRIEF = '顶升移载输送机，线体长 2400mm、带宽 1200mm，顶升移载把光伏板送到下游输送线，节拍 8 件/分钟';
+
+function conveyorDocument(brief, options = {}) {
+  const { config } = synthMachine(parseMachineBrief(brief));
+  const geometry = resolveMachineGeometry(config).geometry;
+  return buildLinkageDocument({ config, geometry }, options);
+}
+
+test('转向机型：几何轴点位来自 config（ST-TURN-ROT / ST-TURN-LIFT），不再显示未接入', () => {
+  const doc = conveyorDocument(TURNER_BRIEF, { frameCount: 8 });
+  assert.deepEqual(doc.io.used.sort(), ['ST-TURN-LIFT', 'ST-TURN-ROT']);
+  assert.deepEqual(doc.io.missing, []);
+  assert.equal(doc.io.matched, 2);
+  // 单点驱动：去程点位驱动、回程没有独立输出（不许伪造回程线圈）
+  const liftSteps = doc.steps.filter((step) => step.actuatorId === 'turner-lift');
+  assert.deepEqual(liftSteps.map((step) => [step.direction, step.io]), [
+    ['extend', ['ST-TURN-LIFT']],
+    ['retract', []]
+  ]);
+  assert.deepEqual(liftSteps.map((step) => step.label), ['顶升到位', '顶升回落']);
+  const rotary = doc.steps.find((step) => step.actuatorId === 'turner-rotary');
+  assert.deepEqual(rotary.io, ['ST-TURN-ROT']);
+  assert.deepEqual(doc.warnings, []);
+});
+
+test('移载机型：顶升/移载两条轴都绑定到 config 点位，回程不带输出', () => {
+  const doc = conveyorDocument(TRANSFER_BRIEF, { frameCount: 8 });
+  assert.deepEqual(doc.io.used.sort(), ['ST-TRANSFER-LIFT', 'ST-TRANSFER-PUSH']);
+  assert.deepEqual(doc.io.missing, []);
+  const steps = doc.steps.filter((step) => step.kind !== 'rotary');
+  assert.deepEqual(steps.map((step) => [step.actuatorId, step.direction, step.io]), [
+    ['transfer-lift', 'extend', ['ST-TRANSFER-LIFT']],
+    ['transfer-lift', 'retract', []],
+    ['transfer-push', 'extend', ['ST-TRANSFER-PUSH']],
+    ['transfer-push', 'retract', []]
+  ]);
+  assert.deepEqual(doc.warnings, []);
 });

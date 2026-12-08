@@ -1,0 +1,36 @@
+{
+  "id": "buffer-tower-16l",
+  "name": "缓存塔 16 层",
+  "config": {
+    "id": "buffer-tower-16l",
+    "name": "缓存塔 16 层",
+    "stations": [
+      "进出料"
+    ],
+    "actuators": [],
+    "sensors": [],
+    "bufferTower": {
+      "kind": "tower",
+      "towers": 1,
+      "slotsPerTower": 16,
+      "levels": 16,
+      "slotsPerLevel": 1,
+      "layerPitchMm": 180,
+      "panel": {
+        "lengthMm": 2278,
+        "widthMm": 1134,
+        "thicknessMm": 35,
+        "massKg": 32
+      },
+      "inbound": {
+        "lengthMm": 2400,
+        "widthMm": 1200,
+        "beltHeightMm": 900
+      },
+      "frame": {
+        "material": "AL6063",
+        "sectionMm": 40
+      }
+    }
+  }
+}

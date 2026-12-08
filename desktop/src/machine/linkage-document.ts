@@ -136,9 +136,15 @@ export function buildLinkageDocument(
   });
 
   const used = [...new Set(linkage.steps.flatMap((step) => step.io))];
-  const bound = used.filter((point) => byPoint.has(point));
-  const missing = used.filter((point) => !byPoint.has(point));
-  const points: LinkagePointState[] = used.map((point) => {
+  // 轴自己的点位（`axis.point`，如缓存塔的 DI-TOWER-LIFT-LEVEL）也要进点位面板：
+  // 它不被某一步点亮，但它是这条轴的身份点位；漏掉它，面板就只剩两个驱动输出。
+  const axisPoints = linkage.axes
+    .map((axis) => axis.point)
+    .filter((point): point is string => typeof point === 'string' && point !== '');
+  const declared = [...new Set([...used, ...axisPoints])];
+  const bound = declared.filter((point) => byPoint.has(point));
+  const missing = declared.filter((point) => !byPoint.has(point));
+  const points: LinkagePointState[] = declared.map((point) => {
     const row = byPoint.get(point);
     return {
       point,

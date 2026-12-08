@@ -1,4 +1,5 @@
 import type { ActuatorConfig, SensorConfig } from '../commission/machine-config.ts';
+import { bufferTowerIoPoints, bufferTowerParamsFromConfig } from '../machine/buffer-tower-assembly.ts';
 import type {
   PlcGenConfig,
   PlcIoPoint,
@@ -383,6 +384,26 @@ export function collectIoRefs(config: PlcGenConfig): IoRef[] {
           : field === 'retractPoint' ? actuator.retractAddress
             : field === 'gripPoint' ? actuator.gripAddress
               : actuator.pointAddress
+      );
+    }
+  }
+
+  /**
+   * 缓存塔：`config.actuators/sensors` 为空，但塔身几何自带升降驱动与逐层到位光电。
+   * 点位从塔参数派生（`bufferTowerIoPoints`），与几何里的 `layer-sensor-<n>` 一一对应；
+   * 其它机型没有 `bufferTower`，这一段一条都不加（既有地址分配与变量表逐字节不变）。
+   */
+  const towerRaw = (config as { bufferTower?: { kind?: unknown } }).bufferTower;
+  if (towerRaw && towerRaw.kind === 'tower') {
+    const params = bufferTowerParamsFromConfig({ bufferTower: towerRaw as never });
+    for (const entry of bufferTowerIoPoints(params)) {
+      add(
+        entry.point,
+        entry.area,
+        '进出料',
+        entry.purpose,
+        entry.comment,
+        'bufferTower'
       );
     }
   }

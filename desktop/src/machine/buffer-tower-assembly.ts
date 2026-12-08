@@ -747,3 +747,44 @@ export function bufferTowerSlots(params: ResolvedBufferTowerParams, parts: reado
 export function bufferTowerInboundParams(params: ResolvedBufferTowerParams) {
   return inboundConveyorParams(params);
 }
+
+/* ------------------------------------------------------------------ *
+ * 缓存塔的点位模型
+ *
+ * 之前塔在 PLC 侧是「没有点位」的机型：`config.actuators/sensors` 为空，
+ * `buildMachineIoMap` 也就不出任何行 —— 联动里 `tower-lift` 的点位永远显示
+ * 「未接入 PLC」。但塔身几何里本来就有升降驱动与**逐层到位光电**
+ * （`layer-sensor-<level>`），把它们的点位补进点位表是与几何一致的，不是新造机构。
+ *
+ * 口径：
+ * - 输出：升/降两路（双线圈；`tower-lift` 轴去程/回程各一路）
+ * - 输入：`DI-TOWER-LIFT-LEVEL`（升降层位/编码反馈）+ 每层一路 `DI-TOWER-LAYER-<n>`
+ * - 第 1 层是进出料输送线，仍需要这一层的到位光电（判断板是否在线上）
+ * - 这里只声明**点位**；塔没有 config.sequence，PLC 程序生成仍会如实报「无步序」
+ * ------------------------------------------------------------------ */
+
+export interface BufferTowerIoPoint {
+  point: string;
+  area: 'input' | 'output';
+  purpose: string;
+  comment: string;
+}
+
+export function bufferTowerIoPoints(params: ResolvedBufferTowerParams): BufferTowerIoPoint[] {
+  const levels = Number.isSafeInteger(params.levels) && params.levels > 0 ? params.levels : 0;
+  if (levels === 0) throw new Error('缓存塔点位需要正整数层数');
+  const points: BufferTowerIoPoint[] = [
+    { point: 'DO-TOWER-LIFT-UP', area: 'output', purpose: '升降上行', comment: '输出 DO-TOWER-LIFT-UP；缓存塔升降上行（双线圈）' },
+    { point: 'DO-TOWER-LIFT-DOWN', area: 'output', purpose: '升降下行', comment: '输出 DO-TOWER-LIFT-DOWN；缓存塔升降下行（双线圈）' },
+    { point: 'DI-TOWER-LIFT-LEVEL', area: 'input', purpose: '升降层位', comment: '输入 DI-TOWER-LIFT-LEVEL；升降层位检测（轴当前层）' }
+  ];
+  for (let level = 1; level <= levels; level += 1) {
+    points.push({
+      point: `DI-TOWER-LAYER-${level}`,
+      area: 'input',
+      purpose: `第${level}层有板`,
+      comment: `输入 DI-TOWER-LAYER-${level}；第 ${level} 层到位光电（layer-sensor-${level}）`
+    });
+  }
+  return points;
+}

@@ -35,12 +35,19 @@ const synthetic = () => ({
 
 test('联动时间线：每个运动轴都在时间线上，且时刻单调', () => {
   const linkage = buildLinkage(synthetic(), { cycleMs: 1000 });
-  assert.equal(linkage.steps.length, 3);
-  assert.deepEqual(linkage.steps.map((step) => step.actuatorId).sort(), ['st1-grip', 'st1-rot', 'st2-cyl']);
+  // 单点驱动的气缸（home=retracted）拆成「去程 + 回程」两步：回程没有独立输出，
+  // 所以步数从 3 变 4；气爪与旋转轴仍是单步。
+  assert.equal(linkage.steps.length, 4);
+  assert.deepEqual([...new Set(linkage.steps.map((step) => step.actuatorId))].sort(), ['st1-grip', 'st1-rot', 'st2-cyl']);
   for (const step of linkage.steps) {
     assert.ok(step.endMs > step.startMs, `${step.actuatorId} 的窗口必须为正`);
     assert.ok(step.endMs <= linkage.cycleMs + 1, `${step.actuatorId} 不能超出循环`);
   }
+  const cylSteps = linkage.steps.filter((step) => step.actuatorId === 'st2-cyl');
+  assert.deepEqual(cylSteps.map((step) => [step.direction, step.io]), [
+    ['extend', ['ST2-CYL-A1']],
+    ['retract', []]
+  ]);
 });
 
 test('姿态：循环起点没有位移/转角；IO 在动作窗口开始的那一刻点亮', () => {
@@ -76,12 +83,17 @@ test('旋转轴：走到窗口末端就是满量程，且不会自己回位', ()
   assert.equal(later.rotZDeg['st1-table'], 90);
 });
 
-test('气缸：沿自身轴向伸出，顶到 strokeMm', () => {
+test('气缸：去程顶到 strokeMm，回程真的带回来且不再点亮输出', () => {
   const linkage = buildLinkage(synthetic(), { cycleMs: 1000 });
-  const cyl = linkage.steps.find((step) => step.actuatorId === 'st2-cyl');
-  const pose = poseAt(linkage, (cyl.startMs + cyl.endMs) / 2);
-  assert.equal(pose.offsets['st2-rod'][2], 30);
-  assert.equal(pose.offsets['st2-rod'][0], 0);
+  const [extend, retract] = linkage.steps.filter((step) => step.actuatorId === 'st2-cyl');
+  const atTop = poseAt(linkage, extend.endMs);
+  assert.equal(atTop.offsets['st2-rod'][2], 30);
+  assert.equal(atTop.offsets['st2-rod'][0], 0);
+  // 窗口是左闭右开：t=endMs 时已进入回程，所以 IO 在去程窗口内判定
+  assert.ok(poseAt(linkage, extend.startMs).activeIO.includes('ST2-CYL-A1'), '去程必须点亮驱动点');
+  const midwayBack = poseAt(linkage, (retract.startMs + retract.endMs) / 2);
+  assert.ok(midwayBack.offsets['st2-rod'][2] < 30 && midwayBack.offsets['st2-rod'][2] > 0, '回程必须真的往回走');
+  assert.equal(midwayBack.activeIO.includes('ST2-CYL-A1'), false, '回程没有独立输出，不许复用去程点位');
 });
 
 test('节拍换算：31.75 件/分钟 → 1890 ms', () => {
