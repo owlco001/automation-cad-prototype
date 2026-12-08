@@ -143,3 +143,15 @@ slices:
     verification_commands: [node --test test/machine/linkage-document.test.mjs test/machine/linkage.test.mjs test/machine/linkage-view.test.mjs test/machine/linkage-contract.test.mjs test/agent/linkage-panel.test.mjs test/agent/linkage-panel-playback.test.mjs test/electron/machine-linkage.test.mjs, npx tsc --noEmit, npm run build:ext]
     risks: [输送线族轴仍以中文标签充当 points（显示未接入）, 缓存塔无 PLC 点位模型, 缓存塔台面升降通道未打通]
     notes: 六工位 brief 路径回归 12 轴/12 步/1890 ms/0 未接入；缓存塔 design 路径 1 轴/2 步/13500 ms/2 未接入/60 处运动包络命中。
+  - id: linkage-point-mapping
+    type: implementation
+    status: proposed
+    owner: lead
+    findings: [R16-followup]
+    touched_paths: [desktop/src/machine/machine-geometry.ts, desktop/src/plcgen/linkage-program.ts, desktop/test/machine/linkage-document.test.mjs]
+    deletion_targets: [输送线族几何轴以中文标签充当 points]
+    temp_artifacts: []
+    contracts: [几何轴 points 必须是 config 里真实存在的 PLC 点位；映射不出来时留空并报告，不猜]
+    verification_commands: [node --test test/machine/linkage-document.test.mjs test/machine/conveyor-turner.test.mjs test/machine/transfer-unit.test.mjs, npm test, npm run build:ext]
+    risks: [config.actuators 与几何轴 id 不一定同名，需要显式映射表, 缓存塔仍无 PLC 点位模型]
+    notes: 现在 transfer-lift/push、turner-lift/rotary 的 points 是「顶升到位」这类中文标签，联动面板显示为未接入 PLC。
