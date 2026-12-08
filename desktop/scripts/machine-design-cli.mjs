@@ -117,6 +117,12 @@ if (designFile) {
     brief: String(config.name ?? design.name ?? '当前机型'),
     design
   };
+  // 设计文件里已经存了节拍（apply_machine_design 落的 design.cycle），联动循环要按它走：
+  // 否则「当前机型」播放速度与方案卡片上写的产能不一致，用户会以为哪一份数字是错的。
+  const designThroughput = Number(design?.cycle?.throughputPerMin ?? 0);
+  if (Number.isFinite(designThroughput) && designThroughput > 0) {
+    caseData.cycleAnalysis = { throughputPerMin: designThroughput };
+  }
 } else {
   const built = buildMachineCase({
     brief,
@@ -315,7 +321,9 @@ if (withGeometry) {
     caseData.linkage = {
       geometryRevision,
       cycleMs: doc.cycleMs,
-      cycleMsSource: cycleMs ? 'cycleAnalysis.throughputPerMin' : 'computed-from-axis-durations',
+      cycleMsSource: cycleMs
+        ? (designFile ? 'design.cycle.throughputPerMin' : 'cycleAnalysis.throughputPerMin')
+        : 'computed-from-axis-durations',
       axisCount: doc.axisCount,
       stepCount: doc.stepCount,
       steps: doc.steps,

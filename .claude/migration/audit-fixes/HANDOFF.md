@@ -95,4 +95,5 @@
 - 渲染层：联调抽屉新增「联动调试（当前机型）…」；两处播放接线收敛到 `agent/linkage-mount.ts`；面板新增点位清单（已接入/未接入 PLC + 步号 + 播放时 ON 高亮）。
 - 点位契约：`GeomMovingAxis.points` 只能是 IO 点号，人工说明移到 `labels`；缓存塔改为 `DO-TOWER-LIFT-UP/DOWN` + labels「到第 16 层」。
 - 证据：新增/扩展测试 10 例（linkage-document 5、点位面板 2、`--design` 传参与临时清理 1、activeIO 透传 2）；全量 `npm test` **3992 / 3989 pass / 3 skip / 0 fail**；`npm run build:ext` exit 0；完整 Electron 冒烟 `SMOKE_MACHINE_LINKAGE_ACTIVE_OK axes=6 steps=6 points=6 unbound=0 frames=24` + 既有 `SMOKE_MACHINE_LINKAGE_OK axes=12 steps=12 frames=120 ioMissing=0`，`SMOKE_OK`，`remaining=[]`。
+- 播放循环与方案节拍对齐：`--design` 路径读取 `design.cycle.throughputPerMin`（apply_machine_design 落盘的那份），实测六工位设计 31.75 件/分钟 → 1890 ms，与 brief 路径一致；缺节拍时才回落「按轴时长推导」。
 - 仍未做：输送线族几何轴 → `config.actuators[].point` 映射（现显示未接入）；缓存塔 PLC 点位模型（`config.actuators/sensors` 为空，io-map 无行）；缓存塔台面升降通道（60 处命中属机构缺口）。
