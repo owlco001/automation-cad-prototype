@@ -79,3 +79,11 @@
 - Verify the pushed `fix-audit-findings` branch is at the current local HEAD and inspect the GitHub Actions run whose `headSha` exactly matches it; local success is not a CI claim.
 - Do not merge `main`, deploy, or push Gitee. Keep the remaining items below separate from R15.
 - Remaining highest-value items: successful temp lifecycle protocol, channel decision, and platform/hardware/release acceptance.
+
+## Latest: CI smoke follow-up — 2026-12-08
+- 修复 `desktop/src/extension.ts` 的分块清单桥接：主进程 IPC 返回 `{ ok, manifest }` 时先检查 `ok`，成功只把原始 `manifest` 交给 `ModuleChunkLoader`；失败带固定错误码退出，不再把包装对象误交给清单校验。
+- 修复 Electron 冒烟的时序：模块断言前先点击 CAD 入口并等待 `project.portable` 的 3 个档案入口挂载；保留模块开关关闭/恢复与 IPC fail-closed 验证。
+- 修正过期的 pack 懒加载断言：全文搜索按当前契约加载全部 9 个含零件的启用包（而非旧的 2 个），本地实测 `loaded=9`, `parts=617`。
+- 本地验收：`npm run build:ext` exit 0；`npm run modules:verify` exit 0（`chunked=7/12`）；完整 Electron 冒烟 `SMOKE_OK`、`OWNED_PROCESS_STOP remaining=[]`；`npm test` **3982 tests / 3979 pass / 3 skipped / 0 fail**；`git diff --check` exit 0；复查无 Electron/Xvfb/sidecar 残留。
+- 预期 stderr（模块关闭 IPC、参数化 sidecar 未启动、审计坏行）来自既有负向场景，未造成断言失败。
+- 待完成：将本轮提交推送到 GitHub `fix-audit-findings`，再以 `headSha` 精确匹配的 Actions run 作为 CI 证据；不合并 `main`、不发布、不推送 Gitee。

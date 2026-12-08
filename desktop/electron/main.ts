@@ -1797,6 +1797,12 @@ function createWindow(): BrowserWindow {
             const registry = window.__ModuleRegistry;
             const panel = window.__PlcGenPanel;
             const settingsEntry = document.getElementById('moduleSettingsEntryButton');
+            const cadEntry = document.getElementById('cadEntryButton');
+            if (!cadEntry) return { error: 'CAD 入口缺失' };
+            cadEntry.click();
+            for (let attempt = 0; attempt < 100 && document.querySelectorAll('[data-project-archive-entry]').length !== 3; attempt += 1) {
+              await wait(10);
+            }
             if (!registry || !panel || !settingsEntry) return { error: '模块注册表、PLC 面板或设置入口缺失' };
             const modules = registry.list();
             const core = registry.getStatus('core');
@@ -5197,7 +5203,7 @@ function createWindow(): BrowserWindow {
           safety: smokeRegistry.listParts({ packId: 'safety-cn' }).length,
           frame: smokeRegistry.listParts({ packId: 'frame-cn' }).length
         };
-        if (lazyMetrics.packCount !== 10 || lazyMetrics.loadedPacks !== 2 ||
+        if (lazyMetrics.packCount !== 10 || lazyMetrics.loadedPacks !== 9 ||
             lazyMetrics.searchMs > 25 || coldMs > 120 ||
             counts.servo < 24 || counts.sensor < 30 || counts.pneumatic < 24 ||
             counts.vision < 26 || counts.drive < 30 || counts.safety < 24 || counts.frame < 26) {

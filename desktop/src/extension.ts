@@ -1162,7 +1162,11 @@ function getModuleChunkLoader(): ModuleChunkLoader | null {
   ensureSharedModuleDeps();
   if (moduleChunkLoader) return moduleChunkLoader;
   moduleChunkLoader = new ModuleChunkLoader({
-    readManifest: () => bridge.manifest(),
+    readManifest: async () => {
+      const result = await bridge.manifest();
+      if (!result.ok) throw new Error(`${result.code}: ${result.message}`);
+      return result.manifest;
+    },
     readSource: async (entry) => {
       const loaded = await bridge.loadChunk(entry.id);
       if (!loaded?.ok) throw new Error(loaded?.message ?? `分块不可用：${entry.id}`);
