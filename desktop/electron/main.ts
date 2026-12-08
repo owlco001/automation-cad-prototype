@@ -3301,6 +3301,15 @@ function createWindow(): BrowserWindow {
             sidecarPath?: string;
             sidecarChunks?: number;
           };
+          linkage?: {
+            ok?: boolean;
+            axes?: number;
+            steps?: number;
+            pointsBound?: number;
+            pointsTotal?: number;
+            pointsMissing?: string[];
+            issues?: string[];
+          };
           message?: string;
         };
         const appliedScene = await window.webContents.executeJavaScript(
@@ -3318,7 +3327,11 @@ function createWindow(): BrowserWindow {
           !applied.bomPath || !existsSync(applied.bomPath) ||
           !applied.plcPath || !existsSync(applied.plcPath) ||
           !applied.designPath || !existsSync(applied.designPath) ||
-          appliedScene !== 3
+          appliedScene !== 3 ||
+          applied.linkage?.ok !== true ||
+          !(Number(applied.linkage?.axes) > 0) ||
+          !(Number(applied.linkage?.steps) > 0) ||
+          (applied.linkage?.pointsMissing?.length ?? 1) !== 0
         ) {
           console.error('SMOKE_FAIL machine_apply', JSON.stringify({ ...applied, appliedScene }));
           setTimeout(() => app.exit(1), 100);
@@ -3402,6 +3415,7 @@ function createWindow(): BrowserWindow {
           return;
         }
         console.log(`SMOKE_MACHINE_APPLY_OK machine=${applied.machineId} stations=3 bom=7 undo=1`);
+        console.log(`SMOKE_MACHINE_LINKAGE_CONTRACT_OK axes=${applied.linkage?.axes} steps=${applied.linkage?.steps} points=${applied.linkage?.pointsBound}/${applied.linkage?.pointsTotal}`);
         console.log(`SMOKE_MACHINE_GEOMETRY_OK layout=${machineGeometry.layout} parts=${machineGeometry.parts} axes=${machineGeometry.movingAxes} envelope=${(machineGeometry.envelopeMm ?? []).map((value) => Math.round(value)).join('x')} chunks=${machineGeometry.sidecarChunks} scene=${appliedGeometry?.parts}`);
 
         // 几何联动（Electron 端与 Qt 同源）：时间线 + 帧 + 运动包络

@@ -199,3 +199,23 @@ test('withSolids：清掉上一次遗留的 part-N.step（撤销可恢复），�
   for (const path of solids.stepPaths) assert.equal(existsSync(path), false, path);
   assert.equal(readFileSync(stale, 'utf8'), 'ISO-10303-21; 上一次的旧块');
 });
+
+test('apply 带回联动合同结论：工位机型 PASS、点位全接入、步序可播', async () => {
+  const { bus } = setup();
+  const result = await bus.execute('apply_machine_design', { brief: BRIEF });
+  assert.equal(result.ok, true);
+  const linkage = result.data.linkage;
+  assert.ok(linkage, 'apply 结果必须带 linkage 合同摘要');
+  assert.equal(linkage.ok, true, `合同必须通过：${JSON.stringify(linkage.issues ?? [])}`);
+  assert.ok(linkage.axes > 0 && linkage.steps > 0, '轴/步序不能为 0');
+  assert.equal(linkage.pointsMissing.length, 0, `未接入点位：${linkage.pointsMissing.join(',')}`);
+  assert.equal(linkage.pointsBound, linkage.pointsTotal);
+  for (const warning of linkage.warnings) assert.equal(typeof warning, 'string');
+});
+
+test('apply withGeometry=false 时不假装跑过合同（不给 linkage 字段）', async () => {
+  const { bus } = setup();
+  const result = await bus.execute('apply_machine_design', { brief: BRIEF, withGeometry: false });
+  assert.equal(result.ok, true);
+  assert.equal(result.data.linkage, undefined);
+});

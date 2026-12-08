@@ -205,3 +205,11 @@ slices:
     verification_commands: [node --test test/machine/buffer-tower-plc.test.mjs test/machine/buffer-tower-io.test.mjs, node scripts/verify-linkage-design.mjs --design ../docs/desktop/eval/tower-16-design.json --design ../docs/desktop/eval/cell-3st-design.json --strict --motion --plc, npm test, npm run build:ext]
     risks: [塔只有升降往返两步，缺少板进出/层间转移工艺步序；台面升降通道未打通]
     notes: 实测 generated=true / files=11 / pointsWithWait=2 / 对账 gaps=0；8 层塔同样成立（行程 1260）。
+  - id: apply-linkage-contract
+    type: implementation
+    status: done
+    owner: lead
+    touched_paths: [desktop/src/agent/commands.ts, desktop/src/agent/ui.ts, desktop/electron/main.ts, desktop/test/agent/apply-machine-geometry.test.mjs, docs/desktop/LINKAGE-CONTRACT.md]
+    contracts: [应用机型后结果带 linkage 合同摘要；合同不合格不阻断落盘但必须显示；withGeometry=false 不返回]
+    verification_commands: [node --test test/agent/apply-machine-geometry.test.mjs, npm test, npm run build:ext, xvfb-run -a node scripts/electron-run.mjs --headless-smoke]
+    notes: 冒烟 SMOKE_MACHINE_LINKAGE_CONTRACT_OK axes=6 steps=6 points=6/6。

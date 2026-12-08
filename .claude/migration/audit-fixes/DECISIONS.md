@@ -25,3 +25,4 @@
    (c) 点位定义单一来源：`machineExtraPointDefinitions`（塔的升降/层位/层光电）同时被预检、变量表、点位表消费；预检对 config 已定义的点跳过，避免 ADDRESS_DUPLICATE。修掉「变量表有、预检说不存在」。
    (d) 结果：塔 PLC 可生成——2 步（上行/下行）、11 文件、每步有方向化到位等待、程序↔3D 对账 0 缺口；验收脚本新增 `--plc`，塔与工位夹具均 `plc=generated`。
    (e) 仍未解决的塔问题（不得夸大）：台面升降通道 60 处运动包络命中（机构缺口）、工件板不随台面移动、塔只有「升降往返」两脚步序——**没有板进出/层间转移的工艺步序**，也没有层数目标址（`DI-TOWER-LIFT-LEVEL` 只当层位反馈，未做多段标定）。
+12. R19（2026-12-09）：「联动合同」进产品路径。`apply_machine_design` 在生成几何后顺手跑 `validateLinkageGeometry` + `buildLinkageDocument(8 帧)`，把结论作为 `linkage` 字段随结果返回（ok/axes/steps/pointsBound/pointsTotal/pointsMissing/warnings 或 errors+issues）；渲染层在应用成功后直接播报「联动可用/不可用」及点位数。合同不合格**不阻断**应用与落盘（几何/点位缺口是设计问题，不是写盘失败），但必须显示。`withGeometry=false` 时不返回该字段（不假装跑过合同）。Electron 冒烟新增 `SMOKE_MACHINE_LINKAGE_CONTRACT_OK` 断言。

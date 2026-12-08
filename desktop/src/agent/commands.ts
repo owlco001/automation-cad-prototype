@@ -93,6 +93,8 @@ import { PARAMETRIC_IMPORT_MODULE_ID, PARAMETRIC_MODULE_DISABLED_MESSAGE } from 
 import { summarizeGeometry } from '../machine/geometry.ts';
 import { resolveModelDispatch } from '../machine/model-builders.ts';
 import { resolveMachineGeometry } from '../machine/machine-geometry.ts';
+import { buildLinkageDocument } from '../machine/linkage-document.ts';
+import { validateLinkageGeometry } from '../machine/linkage-contract.ts';
 import { stationIdentitiesFor } from '../machine/station-identity.ts';
 import { applyStationGeometryLayout } from '../machine/station-layout.ts';
 import {
@@ -2038,6 +2040,7 @@ function registerMachineApplyCommand(bus: CommandBus): void {
         }
 
         let geometryResult: Record<string, unknown> | undefined;
+        let linkageSummary: Record<string, unknown> | undefined;
         if (withGeometry) {
           const paths = machineGeometryPaths(ctx.userDataRoot, machineId);
           const snapshot = (path: string): void => {
@@ -2116,6 +2119,31 @@ function registerMachineApplyCommand(bus: CommandBus): void {
               ...(solids ? { solids } : {})
             };
             warnings.push(...geometry.warnings);
+
+            // 应用机型时顺手跑一次「联动合同」：用户设计完就能看到这台机器能不能进 3D 联动，
+            // 以及点位有没有进 PLC 表；不合格也不阻断应用（合同问题不应让落盘失败），只如实回传。
+            const contract = validateLinkageGeometry({ geometry, config: normalized.config });
+            if (!contract.ok) {
+              linkageSummary = {
+                ok: false,
+                errors: contract.errors.map((issue) => issue.code),
+                issues: contract.errors.map((issue) => `${issue.code}: ${issue.message}`)
+              };
+            } else {
+              const document = buildLinkageDocument(
+                { config: normalized.config, geometry },
+                { frameCount: 8 }
+              );
+              linkageSummary = {
+                ok: true,
+                axes: document.axisCount,
+                steps: document.stepCount,
+                pointsBound: document.io.bound.length,
+                pointsTotal: document.io.points.length,
+                pointsMissing: document.io.missing,
+                warnings: document.warnings
+              };
+            }
           } catch (error) {
             throw new CommandFailure('WRITE_FAILED', `参数化几何生成失败：${error instanceof Error ? error.message : String(error)}`);
           }
@@ -2176,7 +2204,8 @@ function registerMachineApplyCommand(bus: CommandBus): void {
               plcPath,
               plc: { points: plcPoints }
             } : {}),
-            ...(geometryResult ? { geometry: geometryResult } : {})
+            ...(geometryResult ? { geometry: geometryResult } : {}),
+            ...(linkageSummary ? { linkage: linkageSummary } : {})
           },
           undoToken
         };

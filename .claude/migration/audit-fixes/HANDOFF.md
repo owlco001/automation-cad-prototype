@@ -126,3 +126,9 @@
 - 验收脚本新增 `--plc`：`LINKAGE_DESIGN_OK tower-16 ... plc=generated plcSteps=2 plcFiles=11 plcWaits=2`；工位夹具 `plc=generated plcSteps=6 plcFiles=33 plcWaits=6`；CI 步骤加 `--plc`。
 - 新增测试 `test/machine/buffer-tower-plc.test.mjs`（5 例：执行机构声明/点位同源/方向化等待/生成与对账/8 层成立）；全量套件 **4007 tests / 4004 pass / 3 skip / 0 fail**。
 - 仍未解决：台面升降通道 60 处运动包络命中（机构缺口）、工件板不随台面移动、塔只有升降往返两步骤序（没有板进出/层间转移，也没有层目标址标定）。
+
+## Latest: R19 应用即验收（合同结论进产品路径）— 2026-12-09
+- `apply_machine_design` 现在在生成几何后跑联动合同（`validateLinkageGeometry` + `buildLinkageDocument(8)`），把 `linkage` 摘要随结果返回；不合格只如实回传（errors/issues），不阻断落盘。
+- 渲染层：应用成功后播报「联动可用（N 轴 / N 步 · 点位 bound/total[ · N 个未接入 PLC]）」或「联动不可用：<缺口>」；`withGeometry=false` 时不显示（不假装跑过）。
+- 证据：`SMOKE_MACHINE_LINKAGE_CONTRACT_OK axes=6 steps=6 points=6/6`；新增 2 例命令级测试（PASS 摘要 / withGeometry=false 无字段）；全量套件 **4014 / 4011 pass / 3 skip / 0 fail**；`build:ext` 通过；冒烟 `SMOKE_OK`、`remaining=[]`。
+- 仍未解决（不变）：塔台面升降通道、板随动语义、塔只有升降两步骤序、输送线轴→点位仅同名 id。

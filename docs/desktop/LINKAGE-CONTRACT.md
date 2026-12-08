@@ -77,8 +77,9 @@ registerMachineGeometryBuilder({
 
 1. 写 builder（§2）并注册；
 2. 给 config 补点位（`actuators[].point` / `sensors[].point`），或让几何轴显式带 `points`；
-3. 跑验收：`cd desktop && node scripts/verify-linkage-design.mjs --design <你的设计.json> --strict --motion`
+3. 跑验收：`cd desktop && node scripts/verify-linkage-design.mjs --design <你的设计.json> --strict --motion --plc`
    —— 必须 `LINKAGE_DESIGN_OK` 且 `LINKAGE_DESIGN_SUMMARY ... failed=0`；
+   应用机型时产品界面也会就地播报同一结论（`apply_machine_design` 结果的 `linkage` 摘要）；
 4. 把该设计 JSON 放进 `docs/desktop/eval/` 并加进 CI 的「联动几何合同」步骤（与塔、工位夹具并列）。
 
 ## 5. 现有三类机型对照

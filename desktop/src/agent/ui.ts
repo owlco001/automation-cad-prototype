@@ -881,7 +881,22 @@ async function applyMachineDesignCard(callId: string): Promise<void> {
         : '机型方案';
     appliedMachineCards.set(callId, name);
     renderMessages();
-    chatFeedback(`已应用：${name}`);
+    // 应用后把「联动合同」结论直接说给用户：这台机器能不能进 3D 联动、点位有没有进 PLC 表。
+    // 合同不合格不阻断应用（几何/点位缺口是设计问题，不是保存失败），但必须显示出来。
+    const linkage = data.linkage && typeof data.linkage === 'object'
+      ? data.linkage as Record<string, unknown>
+      : null;
+    if (linkage && linkage.ok === true) {
+      const bound = Number(linkage.pointsBound ?? 0);
+      const total = Number(linkage.pointsTotal ?? 0);
+      const missing = Array.isArray(linkage.pointsMissing) ? linkage.pointsMissing.length : 0;
+      chatFeedback(`已应用：${name} · 联动可用（${String(linkage.axes ?? 0)} 轴 / ${String(linkage.steps ?? 0)} 步 · 点位 ${bound}/${total}${missing > 0 ? ` · ${missing} 个未接入 PLC` : ''}）`);
+    } else if (linkage && linkage.ok === false) {
+      const issues = Array.isArray(linkage.issues) ? linkage.issues.join('；') : '未知缺口';
+      chatFeedback(`已应用：${name} · 联动不可用：${issues}`, true);
+    } else {
+      chatFeedback(`已应用：${name}`);
+    }
     void refreshAdvisor();
   } catch (error) {
     chatFeedback(`应用失败：${errorMessage(error)}`, true);
