@@ -121,7 +121,9 @@ const desktopApi = {
   machine: {
     active: () => ipcRenderer.invoke('machine:active'),
     ioMap: () => ipcRenderer.invoke('machine:io-map'),
-    linkage: (brief: string) => ipcRenderer.invoke('machine:linkage', brief),
+    // 字符串 = 按一句话需求；{ source: 'active' } = 按已应用机型的设计（任意机型）。
+    linkage: (payload: string | { source?: 'active' | 'brief'; brief?: string; frames?: number }) =>
+      ipcRenderer.invoke('machine:linkage', payload),
     plcAudit: (brief: string) => ipcRenderer.invoke('machine:plc-audit', brief)
   },
   qt: {

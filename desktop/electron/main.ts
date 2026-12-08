@@ -3341,6 +3341,48 @@ function createWindow(): BrowserWindow {
           setTimeout(() => app.exit(1), 100);
           return;
         }
+        // 「当前机型」联动入口：按**已应用设计**出时间线（不是用机型名重跑一台机器）。
+        // 这条路径是缓存塔/输送线这类 config 派生机型的唯一播放入口，所以必须有回归。
+        try {
+          const activeLinkage = await window.webContents.executeJavaScript(
+            `(async () => {
+              const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+              const api = window.desktop?.machine;
+              if (!api || typeof api.linkage !== 'function') return { error: 'machine.linkage 缺失' };
+              const response = await api.linkage({ source: 'active', frames: 24 });
+              if (response && response.ok === false) return { error: String(response.message || 'IPC 报错') };
+              const linkage = response && response.linkage ? response.linkage : response;
+              const button = document.getElementById('commissionLinkageActive');
+              if (!button) return { error: '联调抽屉缺少「联动调试（当前机型）」入口' };
+              button.click();
+              let panel = null;
+              for (let i = 0; i < 600 && !panel; i += 1) {
+                await wait(20);
+                panel = document.querySelector('#commissionLinkageSlot [data-linkage-panel]');
+              }
+              if (!panel) return { error: '当前机型联动面板未渲染' };
+              return {
+                axes: Number(linkage && linkage.axisCount ? linkage.axisCount : 0),
+                frames: Array.isArray(linkage && linkage.frames) ? linkage.frames.length : 0,
+                steps: panel.querySelectorAll('[data-linkage-step]').length,
+                points: panel.querySelectorAll('[data-linkage-point]').length,
+                unbound: panel.querySelectorAll('[data-linkage-point].is-unbound').length,
+                play: Boolean(panel.querySelector('[data-linkage-play]'))
+              };
+            })()`
+          ) as { error?: string; axes?: number; frames?: number; steps?: number; points?: number; unbound?: number; play?: boolean };
+          if (activeLinkage.error || (activeLinkage.frames ?? 0) < 2 || (activeLinkage.steps ?? 0) < 1
+              || (activeLinkage.points ?? 0) < 1 || !activeLinkage.play) {
+            console.error('SMOKE_FAIL machine_linkage_active', JSON.stringify(activeLinkage));
+            setTimeout(() => app.exit(1), 100);
+            return;
+          }
+          console.log(`SMOKE_MACHINE_LINKAGE_ACTIVE_OK axes=${activeLinkage.axes} steps=${activeLinkage.steps} points=${activeLinkage.points} unbound=${activeLinkage.unbound} frames=${activeLinkage.frames}`);
+        } catch (error) {
+          console.error('SMOKE_FAIL machine_linkage_active_exception', error);
+          setTimeout(() => app.exit(1), 100);
+          return;
+        }
         const undone = await activeTools.call('undo_last', {}) as {
           ok?: boolean;
           command?: string;

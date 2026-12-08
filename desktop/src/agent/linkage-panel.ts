@@ -24,6 +24,43 @@ export interface LinkagePanelOptions {
   /** 播放按钮是否可用：没有步序或没有循环时间时禁用，而不是点了没反应 */
   canPlay: boolean;
   disabledReason?: string | undefined;
+  /**
+   * 点位状态（来自 linkage-document 的 `io.points`）。
+   * 必须如实标出「未接入 PLC」的点位：3D 会动但程序里没这个点，是真实缺口不是渲染问题。
+   */
+  points?: readonly LinkagePointRow[] | undefined;
+}
+
+/** 点位面板的一行；字段与 `linkage-document` 的 LinkagePointState 对齐。 */
+export interface LinkagePointRow {
+  point: string;
+  bound: boolean;
+  direction?: '输入' | '输出' | '未知' | undefined;
+  address?: string | undefined;
+  owner?: string | undefined;
+  steps?: readonly number[] | undefined;
+}
+
+function renderPointRows(points: readonly LinkagePointRow[]): string {
+  return points
+    .map((entry) => {
+      const meta = [
+        entry.direction && entry.direction !== '未知' ? entry.direction : '',
+        entry.address ? entry.address : '',
+        entry.owner ? entry.owner : ''
+      ].filter(Boolean).join(' · ');
+      const steps = Array.isArray(entry.steps) && entry.steps.length > 0
+        ? `S${entry.steps.join('/S')}`
+        : '';
+      const boundText = entry.bound ? '已接入 PLC' : '未接入 PLC';
+      return `<div class="acp-linkage-point${entry.bound ? '' : ' is-unbound'}" data-linkage-point="${escapeHtml(entry.point)}">`
+        + '<i class="acp-linkage-dot"></i>'
+        + `<b>${escapeHtml(entry.point)}</b>`
+        + `<span>${escapeHtml([meta, steps].filter(Boolean).join(' · '))}</span>`
+        + `<em>${boundText}</em>`
+        + '</div>';
+    })
+    .join('');
 }
 
 export function renderLinkagePanelHtml(view: LinkageView, options: LinkagePanelOptions = { canPlay: true }): string {
@@ -57,11 +94,21 @@ export function renderLinkagePanelHtml(view: LinkageView, options: LinkagePanelO
     + `<span class="acp-linkage-clock" data-linkage-clock>0 / ${view.lines.find((line) => line.label === '循环时间')?.value ?? '—'}</span>`
     + '</div>';
 
+  // 点位面板：哪些点位被联动用到、有没有接入 PLC、属于哪几步。
+  // 没有点位数据（旧调用方）时整块不渲染，保持既有 HTML 不变。
+  const points = Array.isArray(options.points) ? options.points : [];
+  const pointsBlock = points.length > 0
+    ? `<div class="acp-linkage-points"><div class="acp-linkage-points-head">点位（${points.filter((entry) => entry.bound).length}/${points.length} 已接入 PLC）</div>`
+      + renderPointRows(points)
+      + '</div>'
+    : '';
+
   return `<div class="acp-linkage-panel" data-linkage-panel>`
     + `<div class="acp-linkage-head">${escapeHtml(view.headline)}</div>`
     + lines
     + warnings
     + play
+    + pointsBlock
     + table
     + '</div>';
 }
@@ -92,6 +139,8 @@ export interface LinkagePlaybackFrame {
   stepNo?: number | undefined;
   /** 当前同时执行的步号；保留 stepNo 兼容旧帧。 */
   activeStepNos?: number[] | undefined;
+  /** 该帧处于 ON 的 IO 点位（点位面板据此点亮）。 */
+  activeIO?: string[] | undefined;
   offsets?: Record<string, number[]> | undefined;
   rotZDeg?: Record<string, number> | undefined;
   pose?: LinkagePose | undefined;
@@ -104,6 +153,8 @@ export interface LinkageFrameSample {
   stepNo: number | undefined;
   /** 已开始的当前帧中同时执行的步号。 */
   activeStepNos?: number[] | undefined;
+  /** 当前帧处于 ON 的点位（取自源帧，不做插值——点位是离散状态）。 */
+  activeIO?: string[] | undefined;
   /** 插值后的位姿；末帧精确等于目标帧 */
   pose: LinkagePose;
 }
@@ -251,13 +302,17 @@ export function sampleLinkageFrame(
 ): LinkageFrameSample {
   const first = timeline[0];
   if (!first) return { tMs, stepNo: undefined, pose: {} };
-  if (timeline.length === 1) return { tMs, stepNo: first.frame.stepNo, activeStepNos: first.frame.activeStepNos, pose: resolveLinkagePose(first.frame) };
+  if (timeline.length === 1) {
+    return { tMs, stepNo: first.frame.stepNo, activeStepNos: first.frame.activeStepNos, activeIO: first.frame.activeIO, pose: resolveLinkagePose(first.frame) };
+  }
 
   let index = 0;
   while (index + 1 < timeline.length && (timeline[index + 1] as LinkageTimelineEntry).tMs <= tMs) index += 1;
   const from = timeline[index] as LinkageTimelineEntry;
   const to = timeline[index + 1];
-  if (!to) return { tMs, stepNo: from.frame.stepNo, activeStepNos: from.frame.activeStepNos, pose: resolveLinkagePose(from.frame) };
+  if (!to) {
+    return { tMs, stepNo: from.frame.stepNo, activeStepNos: from.frame.activeStepNos, activeIO: from.frame.activeIO, pose: resolveLinkagePose(from.frame) };
+  }
 
   const gap = to.tMs - from.tMs;
   const span = Math.min(blendMs, gap);
@@ -266,6 +321,8 @@ export function sampleLinkageFrame(
     tMs,
     stepNo: from.frame.stepNo,
     activeStepNos: from.frame.activeStepNos,
+    // 点位是离散状态：取「已开始的源帧」，不参与插值（否则会亮出一个从未存在的组合）
+    activeIO: from.frame.activeIO,
     pose: blendLinkagePose(resolveLinkagePose(from.frame), resolveLinkagePose(to.frame), alpha)
   };
 }

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { spawn } from 'node:child_process';
-import { loadMachineLinkage, loadPlcAudit, runMachineCli } from '../../electron/machine-linkage.ts';
+import { loadActiveMachineLinkage, loadMachineLinkage, loadPlcAudit, runMachineCli } from '../../electron/machine-linkage.ts';
 
 const dirs = [];
 after(() => {
@@ -202,4 +202,32 @@ test('invalid timeout and output budgets fail before spawning', async () => {
       spawnImpl: () => { assert.fail('must validate before spawn'); }
     })), /有效正整数/);
   }
+});
+
+test('loadActiveMachineLinkage：设计对象落成临时文件、按 --design 传参，并在结束后清理', async () => {
+  const paths = fixture({
+    script: `const fs = require('node:fs');
+      const argv = process.argv.slice(2);
+      const index = argv.indexOf('--design');
+      const file = index >= 0 ? argv[index + 1] : '';
+      console.log(JSON.stringify({ linkage: {
+        argv,
+        exists: file ? fs.existsSync(file) : false,
+        design: file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null
+      } }));`
+  });
+  const tempDir = mkdtempSync(join(tmpdir(), 'linkage-design-temp-'));
+  dirs.push(tempDir);
+  const design = { id: 'buffer-tower-16l', config: { name: '缓存塔 16 层', stations: ['进出料'], actuators: [], sensors: [], bufferTower: { kind: 'tower', levels: 16 } } };
+  const result = await loadActiveMachineLinkage(paths.appRoot, design, 30, {
+    ...paths,
+    tempDir,
+    electronExePath: process.execPath
+  });
+  const flagIndex = result.argv.indexOf('--design');
+  assert.ok(flagIndex >= 0, '必须按 --design 传参');
+  assert.equal(result.exists, true, 'CLI 运行时设计文件必须存在');
+  assert.deepEqual(result.design, design, '落盘内容必须与调用方给的设计一致');
+  assert.deepEqual(result.argv.slice(flagIndex + 2), ['--with-geometry', '--linkage', '--motion-check', '--linkage-frames', '30']);
+  assert.equal(existsSync(result.argv[flagIndex + 1]), false, '调用结束后临时设计文件必须被删除');
 });

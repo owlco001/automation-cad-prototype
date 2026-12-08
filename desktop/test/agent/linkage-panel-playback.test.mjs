@@ -707,3 +707,37 @@ test('复位钩子缺失或抛错时，关闭路径不抛错（抽屉已经收�
     console.warn = originalWarn;
   }
 });
+
+test('点位状态随帧透传：activeIO 取源帧、不参与插值', () => {
+  const frames = [
+    { tMs: 0, activeStepNos: [1], activeIO: ['DO-A'], offsets: {}, rotZDeg: {} },
+    { tMs: 1000, activeStepNos: [2], activeIO: ['DO-B'], offsets: {}, rotZDeg: {} }
+  ];
+  const timeline = frames.map((frame) => ({ tMs: frame.tMs, frame }));
+  const atStart = sampleLinkageFrame(timeline, 0, 300);
+  assert.deepEqual(atStart.activeIO, ['DO-A']);
+  // 插值到一半时仍属第 1 段：点位必须还是 DO-A（亮出 DO-B 就等于凭空改程序）
+  const midway = sampleLinkageFrame(timeline, 500, 300);
+  assert.deepEqual(midway.activeIO, ['DO-A']);
+  const atEnd = sampleLinkageFrame(timeline, 1000, 300);
+  assert.deepEqual(atEnd.activeIO, ['DO-B']);
+});
+
+test('播放循环把 activeIO 一路送到 onSample', async () => {
+  const clock = fakeClock();
+  const seen = [];
+  const frames = [
+    { tMs: 0, activeIO: ['DO-A'], offsets: { p: [0, 0, 0] } },
+    { tMs: 100, activeIO: ['DO-B'], offsets: { p: [0, 0, 10] } }
+  ];
+  const playback = createLinkagePlayback({
+    frames,
+    cycleMs: 100,
+    ...clock,
+    onSample: (sample) => seen.push(sample.activeIO)
+  });
+  clock.flush();
+  await Promise.resolve();
+  assert.deepEqual(seen[0], ['DO-A']);
+  playback.abort();
+});

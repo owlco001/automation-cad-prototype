@@ -130,3 +130,16 @@ slices:
     verification_commands: [python3 -m py_compile ../spike/build123d/app.py, node --check test/parametric/identity-export.test.mjs, node --test test/parametric/identity-export.test.mjs, npm run build:ext, npm run modules:verify, git diff --check]
     risks: [solids and volume checks are not topology or manufacturability proof, successful build temp lifecycle remains unresolved, cadquery sidecar is out of scope]
     notes: Real build123d targeted suite passed 28/28, 0 failed, 0 skipped; py_compile and node syntax check passed; build:ext passed (extension.js 2,783,215 B); modules:verify passed (7/12 chunks); git diff --check passed.
+  - id: generic-linkage
+    type: implementation
+    status: done
+    owner: lead
+    touched_paths: [desktop/src/machine/linkage-document.ts, desktop/src/machine/linkage.ts, desktop/src/machine/geometry.ts, desktop/src/machine/machine-geometry.ts, desktop/src/agent/linkage-panel.ts, desktop/src/agent/linkage-mount.ts, desktop/src/agent/ui.ts, desktop/src/commission/ui.ts, desktop/electron/machine-linkage.ts, desktop/electron/ipc.ts, desktop/electron/preload.ts, desktop/scripts/machine-design-cli.mjs, desktop/test/machine/linkage-document.test.mjs, desktop/test/agent/linkage-panel.test.mjs, desktop/test/electron/machine-linkage.test.mjs]
+    contracts:
+      - 任意机型（工位/输送线/缓存塔）由 config 派生联动时间线与帧，CLI `--design <file>` 与 IPC `machine:linkage({source:'active'})` 为入口
+      - 几何轴 points 只能是 IO 点号；人工说明在 labels；未接入 PLC 的点位照常播放但标注并告警
+    deletion_targets: [CLI 内联的帧生成与 io 对账副本, 机型卡片与联调抽屉各写一份的播放接线]
+    temp_artifacts: [machine-linkage-design-* 临时设计文件，由 loadActiveMachineLinkage 的 finally 删除]
+    verification_commands: [node --test test/machine/linkage-document.test.mjs test/machine/linkage.test.mjs test/machine/linkage-view.test.mjs test/machine/linkage-contract.test.mjs test/agent/linkage-panel.test.mjs test/agent/linkage-panel-playback.test.mjs test/electron/machine-linkage.test.mjs, npx tsc --noEmit, npm run build:ext]
+    risks: [输送线族轴仍以中文标签充当 points（显示未接入）, 缓存塔无 PLC 点位模型, 缓存塔台面升降通道未打通]
+    notes: 六工位 brief 路径回归 12 轴/12 步/1890 ms/0 未接入；缓存塔 design 路径 1 轴/2 步/13500 ms/2 未接入/60 处运动包络命中。

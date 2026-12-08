@@ -23,6 +23,8 @@ export interface MovingAxis {
   points?: Record<string, string>;
   /** 轴自己的点位（几何显式给的，如缓存塔 `tower-lift`）；联动视图用它判「有没有点位」 */
   point?: string;
+  /** 各阶段的人工说明（缓存塔「到第 16 层」）；只做展示，不是点位。 */
+  labels?: { extend?: string; retract?: string; grip?: string };
   axis?: Vec3;
   pivot?: Vec3;
   jaws?: Array<{ partId: string; sign: number }>;

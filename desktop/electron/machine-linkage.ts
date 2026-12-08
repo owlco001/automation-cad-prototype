@@ -2,7 +2,8 @@
 // 运动学和 PLC 判断由 CLI 计算；主进程只启动管线并取回 JSON。
 
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pipelineCandidates, resolvePipelinePath, type SpawnLike } from './qt-client.ts';
 
@@ -24,7 +25,13 @@ export interface MachineRuntimeOptions {
 export interface MachineBridgeOptions extends MachineRuntimeOptions {
   /** desktop 根目录（app.getAppPath()） */
   appRoot: string;
-  brief: string;
+  /** 一句话需求；与 `designFile` 二选一。 */
+  brief?: string;
+  /**
+   * 已保存的机型设计（`<id>.json`，含 config）路径。
+   * 走它时 CLI 不做需求合成 —— 缓存塔/输送线这类 config 派生机型只能这样出图。
+   */
+  designFile?: string;
   /** 额外 CLI 参数，例如 ['--linkage','--motion-check','--linkage-frames','120'] */
   args: string[];
 }
@@ -52,8 +59,13 @@ export function runMachineCli(options: MachineBridgeOptions): Promise<any> {
     return Promise.reject(new Error('整机管线 timeoutMs 和输出字节上限必须是有效正整数'));
   }
   return new Promise((resolve, reject) => {
+    // 入参二选一：设计文件（按 config 出图）或一句话需求（按 synth 合成）。
+    // 两个都给时以设计文件为准，避免「点了当前机型却按 brief 另跑了一台机器」。
+    const inputArgs = options.designFile
+      ? ['--design', options.designFile, '--with-geometry']
+      : ['--brief', String(options.brief ?? ''), '--with-geometry'];
     const child = (options.spawnImpl ?? spawn)(options.electronExePath ?? process.execPath,
-      [script, '--brief', options.brief, '--with-geometry', ...options.args], {
+      [script, ...inputArgs, ...options.args], {
         // appRoot 在安装包里可能是 app.asar，不能作为真实子进程的 cwd。
         cwd: paths.isPackaged ? dirname(script) : options.appRoot,
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -122,11 +134,46 @@ export async function loadMachineLinkage(appRoot: string, brief: string, frames 
     ...options,
     appRoot,
     brief,
-    args: ['--linkage', '--motion-check', '--linkage-frames', String(frames)]
+    args: LINKAGE_ARGS(frames)
   });
   const linkage = document.linkage;
   if (!linkage) throw new Error('管线没有返回 linkage（需 --linkage）');
   return linkage;
+}
+
+function LINKAGE_ARGS(frames: number): string[] {
+  return ['--linkage', '--motion-check', '--linkage-frames', String(frames)];
+}
+
+/**
+ * 按**已应用机型的设计**出联动：任意机型（工位 / 输送线 / 缓存塔）都能播。
+ *
+ * 设计对象先落到临时文件再交给 CLI：CLI 是独立进程，只认路径；临时文件在 finally
+ * 里删掉，不能把用户的 userData 当作管线的输入暂存区。
+ */
+export async function loadActiveMachineLinkage(
+  appRoot: string,
+  design: unknown,
+  frames = 120,
+  options: MachineRuntimeOptions & { tempDir: string } = { tempDir: '' }
+): Promise<any> {
+  const root = options.tempDir && options.tempDir.length > 0 ? options.tempDir : tmpdir();
+  const dir = mkdtempSync(join(root, 'machine-linkage-design-'));
+  const file = join(dir, 'design.json');
+  try {
+    writeFileSync(file, `${JSON.stringify(design, null, 2)}\n`, 'utf8');
+    const document = await runMachineCli({
+      ...options,
+      appRoot,
+      designFile: file,
+      args: LINKAGE_ARGS(frames)
+    });
+    const linkage = document.linkage;
+    if (!linkage) throw new Error('管线没有返回 linkage（需 --linkage）');
+    return linkage;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** PLC 体检：缺口 / 补齐 / 步序 / 程序↔3D 对账。 */

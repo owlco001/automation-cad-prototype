@@ -39,3 +39,23 @@ test('告警照原样显示且经过转义', () => {
   assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>x<\/b>/);
 });
+
+test('点位面板：已接入 / 未接入 PLC 分开标注，并带步号', () => {
+  const points = [
+    { point: 'ST1-ROT-A1', bound: true, direction: '输出', address: 'Y0', owner: '工位1旋转轴1', steps: [1] },
+    { point: 'DO-TOWER-LIFT-UP', bound: false, direction: '未知', address: '', owner: '', steps: [2] }
+  ];
+  const html = renderLinkagePanelHtml(base(), { canPlay: true, points });
+  assert.match(html, /1\/2 已接入 PLC/);
+  assert.match(html, /data-linkage-point="ST1-ROT-A1"/);
+  assert.match(html, /data-linkage-point="DO-TOWER-LIFT-UP"/);
+  assert.match(html, /未接入 PLC/);
+  assert.match(html, /is-unbound/);
+  assert.match(html, /S1/);
+  assert.match(html, /S2/);
+});
+
+test('没有点位数据时不渲染点位块（旧调用方 HTML 不变）', () => {
+  const html = renderLinkagePanelHtml(base(), { canPlay: true });
+  assert.doesNotMatch(html, /acp-linkage-points/);
+});

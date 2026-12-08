@@ -91,6 +91,13 @@ export interface GeomMovingAxis {
   durationMs: number;
   points: { extend?: string; retract?: string; grip?: string; point?: string };
   /**
+   * 各动作阶段的人工可读说明（如缓存塔「到第 16 层」）。
+   *
+   * **只用于展示**：`points` 里必须是 IO 点位名，不能塞中文标签 —— 否则联动点位表与
+   * PLC 对账会把标签当点位（缓存塔曾如此）。判定「已接入 PLC」只看 `points`。
+   */
+  labels?: { extend?: string; retract?: string; grip?: string };
+  /**
    * 轴的点位（联动视图按它判「这条轴有没有点位可点亮」）。
    *
    * 与 `points` 的区别：`points` 是「每个动作阶段点哪个 IO」，`point` 是「这条轴自己叫什么点位」。

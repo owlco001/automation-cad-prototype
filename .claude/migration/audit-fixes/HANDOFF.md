@@ -87,3 +87,12 @@
 - 本地验收：`npm run build:ext` exit 0；`npm run modules:verify` exit 0（`chunked=7/12`）；完整 Electron 冒烟 `SMOKE_OK`、`OWNED_PROCESS_STOP remaining=[]`；`npm test` **3982 tests / 3979 pass / 3 skipped / 0 fail**；`git diff --check` exit 0；复查无 Electron/Xvfb/sidecar 残留。
 - 预期 stderr（模块关闭 IPC、参数化 sidecar 未启动、审计坏行）来自既有负向场景，未造成断言失败。
 - GitHub CI receipt: https://github.com/owlco001/automation-cad-prototype/actions/runs/48073768831 — all 7 jobs passed for `a66f662`; no merge, deployment, release, or Gitee branch remains.
+
+## Latest: R16 generic linkage（任意机型 3D 联动 + 点位显示）— 2026-12-09
+- 新增 `desktop/src/machine/linkage-document.ts`：`config + geometry → 时间线 + 帧 + 点位状态 + 警告` 的唯一纯函数入口；帧数夹在 [2,600]，`motion` 保留原始回执、另给 `motionSummary`。
+- CLI 新增 `--design <file>`（接受 `{config}` 或裸 config），设计路径用 `resolveMachineGeometry`（缓存塔/输送线/工位三类建造器统一），brief 路径行为不变（六工位实测 12 轴/12 步/1890 ms/0 未接入）。
+- 主进程 `loadActiveMachineLinkage`：把已应用设计落成临时文件 → CLI `--design` → finally 删除；IPC `machine:linkage` 接受字符串或 `{source:'active'|'brief', frames}`。
+- 渲染层：联调抽屉新增「联动调试（当前机型）…」；两处播放接线收敛到 `agent/linkage-mount.ts`；面板新增点位清单（已接入/未接入 PLC + 步号 + 播放时 ON 高亮）。
+- 点位契约：`GeomMovingAxis.points` 只能是 IO 点号，人工说明移到 `labels`；缓存塔改为 `DO-TOWER-LIFT-UP/DOWN` + labels「到第 16 层」。
+- 证据：新增/扩展测试 10 例（linkage-document 5、点位面板 2、`--design` 传参与临时清理 1、activeIO 透传 2）；全量 `npm test` **3992 / 3989 pass / 3 skip / 0 fail**；`npm run build:ext` exit 0；完整 Electron 冒烟 `SMOKE_MACHINE_LINKAGE_ACTIVE_OK axes=6 steps=6 points=6 unbound=0 frames=24` + 既有 `SMOKE_MACHINE_LINKAGE_OK axes=12 steps=12 frames=120 ioMissing=0`，`SMOKE_OK`，`remaining=[]`。
+- 仍未做：输送线族几何轴 → `config.actuators[].point` 映射（现显示未接入）；缓存塔 PLC 点位模型（`config.actuators/sensors` 为空，io-map 无行）；缓存塔台面升降通道（60 处命中属机构缺口）。

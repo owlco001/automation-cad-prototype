@@ -10,7 +10,7 @@ import { SyncClient } from '../src/sync/client.ts';
 import { mergeSyncConfig, publicSyncConfig, readSyncConfig, writeSyncConfig } from '../src/sync/config.ts';
 import { buildDesignPackage, parseDesignPackage } from '../src/sync/package.ts';
 import { validateMachineConfig } from '../src/commission/machine-config.ts';
-import { loadMachineLinkage, loadPlcAudit } from './machine-linkage.ts';
+import { loadActiveMachineLinkage, loadMachineLinkage, loadPlcAudit } from './machine-linkage.ts';
 import { launchQt, subscribeQtExit } from './qt-client.ts';
 import type { SyncConfig, SyncUploadPayload } from '../src/sync/types.ts';
 import { parseSyncPayload } from '../src/sync/upload-payload.ts';
@@ -1533,11 +1533,30 @@ export function registerAgentChatIpc(context: AgentChatIpcContext): void {
     }
   });
 
-  // 几何联动（Electron 端）：与 Qt 同源，数据全部由 desktop 纯函数算
-  handle('machine:linkage', async (_event, brief: string) => {
+  // 几何联动（Electron 端）：与 Qt 同源，数据全部由 desktop 纯函数算。
+  //
+  // 两种入参：
+  //   - 字符串 或 `{ brief }`：按一句话需求重跑管线（机型方案卡片的既有路径）；
+  //   - `{ source: 'active' }`：按**已应用机型的设计**出图（任意机型，含缓存塔/输送线）。
+  // 以前只有 brief 入口，config 派生机型在界面上根本没有播放入口。
+  handle('machine:linkage', async (_event, payload: unknown) => {
     try {
-      const linkage = await loadMachineLinkage(app.getAppPath(), String(brief ?? ''), 120, { isPackaged: app.isPackaged, resourcesPath: process.resourcesPath });
-      return { ok: true, linkage };
+      const runtime = { isPackaged: app.isPackaged, resourcesPath: process.resourcesPath };
+      const frames = typeof payload === 'object' && payload !== null && Number.isFinite((payload as { frames?: number }).frames)
+        ? Math.max(2, Math.min(600, Math.round(Number((payload as { frames?: number }).frames))))
+        : 120;
+      const active = typeof payload === 'object' && payload !== null && (payload as { source?: string }).source === 'active';
+      if (active) {
+        const design = readActiveMachineDesign(context.userDataDir);
+        if (!design) return { ok: false, message: '尚未应用机型方案：先应用一个方案再联动', linkage: null, source: 'active' };
+        const linkage = await loadActiveMachineLinkage(app.getAppPath(), design, frames, { ...runtime, tempDir: app.getPath('temp') });
+        return { ok: true, linkage, source: 'active' };
+      }
+      const brief = typeof payload === 'string'
+        ? payload
+        : String((payload as { brief?: unknown } | null)?.brief ?? '');
+      const linkage = await loadMachineLinkage(app.getAppPath(), brief, frames, runtime);
+      return { ok: true, linkage, source: 'brief' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error), linkage: null };
     }

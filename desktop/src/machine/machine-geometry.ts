@@ -1096,7 +1096,10 @@ export function towerLiftAxis(
     // 只给一个量级（单层 180 mm 层距、双链牵引的常见速度），不是伺服曲线；
     // 联动时间线如要精确值，必须由工程师给，不能拿这个数当验收。
     durationMs: Math.round((params.liftTravelMm / 200) * 1000),
-    points: { extend: `到第 ${params.levels} 层`, retract: '回第 1 层（进出料）' },
+    points: { extend: 'DO-TOWER-LIFT-UP', retract: 'DO-TOWER-LIFT-DOWN' },
+    // 人工说明只放 labels：points 必须是 IO 点号，否则联动点位表/PLC 对账会把
+    // 「到第 16 层」当点位名（本轮之前的写法就是这个缺陷）。
+    labels: { extend: `到第 ${params.levels} 层`, retract: '回第 1 层（进出料）' },
     // 联动视图只看这个字段：没有它，轴会被判成「没点位、播放不驱动」
     point: 'DI-TOWER-LIFT-LEVEL',
     // 行程不是 config.actuators[].travelMm 给的（塔的 config.actuators 为空），

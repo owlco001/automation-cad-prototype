@@ -132,12 +132,8 @@ let advisorSuggestions: AdvisorSuggestion[] = [];
 const ignoredAdvisorIds = new Set<string>();
 let advisorRefreshSeq = 0;
 let usageState: DesktopAgentUsage | null = null;
-import { formatLinkageView } from '../machine/linkage-view.ts';
-import {
-  abortLinkagePlayback,
-  renderLinkagePanelHtml,
-  startLinkagePlayback
-} from './linkage-panel.ts';
+import { abortLinkagePlayback } from './linkage-panel.ts';
+import { mountLinkagePanel } from './linkage-mount.ts';
 
 const machineDesignCards = new Map<string, { design: Record<string, unknown>; brief?: string }>();
 const appliedMachineCards = new Map<string, string>();
@@ -836,37 +832,9 @@ async function openMachineLinkage(callId: string): Promise<void> {
     if (response && (response as any).ok === false) {
       throw new Error(String((response as any).message ?? '联动数据不可用'));
     }
-    const frames: any[] = Array.isArray(linkage?.frames) ? linkage.frames : [];
-    const view = formatLinkageView(linkage);
-    const reason = frames.length === 0
-      ? (linkage?.cycleMs ? '主进程没有返回帧（需 --linkage-frames）' : '方案缺循环时间，无法生成帧')
-      : undefined;
-    slot.innerHTML = renderLinkagePanelHtml(view, { canPlay: frames.length > 0, disabledReason: reason });
-    const play = slot.querySelector<HTMLButtonElement>('[data-linkage-play]');
-    const clock = slot.querySelector<HTMLElement>('[data-linkage-clock]');
-    if (!play || !clock || frames.length === 0) return;
-    play.addEventListener('click', () => {
-      play.disabled = true;
-      const total = Number(linkage?.cycleMs ?? 0);
-      // 单例控制器：帧间 ~300ms 线性插值，末帧精确落在目标帧；再次开播会先 abort 旧循环
-      startLinkagePlayback({
-        frames,
-        cycleMs: total,
-        onSample: ({ tMs, stepNo, activeStepNos, pose }) => {
-          clock.textContent = `${Math.round(tMs)} / ${total} ms`;
-          const active = new Set(activeStepNos ?? (stepNo === undefined ? [] : [stepNo]));
-          slot.querySelectorAll<HTMLElement>('[data-linkage-step]').forEach((row) => {
-            row.classList.toggle('is-active', active.has(Number(row.dataset.linkageStep)));
-          });
-          // 3D 视口挂上了就套位姿；没挂上就只走时间轴，不假装动过
-          const apply = (window as any).__cadApplyLinkagePose;
-          if (typeof apply === 'function') apply(pose);
-        },
-        onDone: () => {
-          play.disabled = false;
-        }
-      });
-    });
+    // 渲染 + 播放接线统一走 linkage-mount：机型卡片与联调抽屉共用同一份，
+    // 避免两处各写一遍（第一版就是这样把 frames 读丢的）。
+    mountLinkagePanel(slot, linkage);
   } catch (error) {
     slot.innerHTML = `<div class="acp-linkage-error">联动不可用：${escapeHtml((error as Error).message)}`
       + '<button type="button" class="acp-btn" data-linkage-machine="' + escapeHtml(callId) + '">重试</button></div>';

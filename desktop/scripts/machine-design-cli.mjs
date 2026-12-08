@@ -15,6 +15,9 @@ import { recheckPairs } from '../src/machine/recheck.ts';
 import { CATALOG, buildInsertPart } from '../src/machine/catalog.ts';
 import { screenClearance } from '../src/machine/clearance.ts';
 import { buildLinkage, poseAt, cycleMsFromThroughput } from '../src/machine/linkage.ts';
+import { buildLinkageDocument } from '../src/machine/linkage-document.ts';
+import { resolveMachineGeometry } from '../src/machine/machine-geometry.ts';
+import { buildMachineIoMap } from '../src/machine/io-map.ts';
 import { checkMotionEnvelope } from '../src/machine/motion-envelope.ts';
 import { planPlcGaps, repairPlcConfig } from '../src/plcgen/machine-gaps.ts';
 import { convertLinkagePerStation } from '../src/plcgen/per-station.ts';
@@ -67,8 +70,17 @@ const flag = (name, fallback) => {
 
 const briefIndex = args.indexOf('--brief');
 const brief = briefIndex >= 0 && briefIndex + 1 < args.length ? args[briefIndex + 1] : '';
-if (!brief.trim()) {
-  console.error('FT_MACHINE_CLI_USAGE --brief "一句话需求" [--out path]');
+/**
+ * `--design <file>`：按**已保存的机型设计**出图，而不是按一句话需求重新合成。
+ *
+ * 为什么需要它：缓存塔/输送线这类机型由 `config`（`bufferTower` / `conveyor`）派生，
+ * `synth` 不产它们 —— 只有 brief 入参时这些机型永远拿不到联动时间线。
+ * 入参接受两种形状：整份 `<id>.json`（含 `config`），或裸 `config`。
+ */
+const designIndex = args.indexOf('--design');
+const designFile = designIndex >= 0 && designIndex + 1 < args.length ? resolve(args[designIndex + 1]) : null;
+if (!designFile && !brief.trim()) {
+  console.error('FT_MACHINE_CLI_USAGE --brief "一句话需求" | --design <design.json> [--out path]');
   process.exit(2);
 }
 const outIndex = args.indexOf('--out');
@@ -80,12 +92,41 @@ const partsDir = join(repoRoot, 'packs', 'builtin');
 const pricebookFile = join(partsDir, 'pricebook-cn', 'pricebook.json');
 
 const withGeometry = args.includes('--with-geometry');
-const { caseData, design } = buildMachineCase({
-  brief,
-  partsDir,
-  ...(existsSync(pricebookFile) ? { pricebookFile } : {}),
-  pricingAssumptions: ['命令行未读取 userData/machine-pricing.json，使用工程默认系数与工时单价。']
-});
+let caseData;
+let design;
+if (designFile) {
+  // 设计文件路径：不做需求合成，纯粹按 config 出图。缺 config 时立刻报错，
+  // 不能回落成「拿 brief 空跑」——那会得到一台不是用户保存的机器。
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync(designFile, 'utf8'));
+  } catch (error) {
+    process.stderr.write(`FT_MACHINE_CLI_DESIGN_FAIL 读不到设计文件 ${designFile}：${error instanceof Error ? error.message : String(error)}\n`);
+    process.exit(2);
+  }
+  const config = raw && typeof raw === 'object' && raw.config ? raw.config : raw;
+  if (!config || typeof config !== 'object' || !Array.isArray(config.stations)) {
+    process.stderr.write(`FT_MACHINE_CLI_DESIGN_FAIL ${designFile} 里没有可用的 config（需要 { config } 或裸 config）\n`);
+    process.exit(2);
+  }
+  design = { ...(raw && typeof raw === 'object' ? raw : {}), config };
+  caseData = {
+    schemaVersion: 1,
+    kind: 'machine-case',
+    source: 'design',
+    brief: String(config.name ?? design.name ?? '当前机型'),
+    design
+  };
+} else {
+  const built = buildMachineCase({
+    brief,
+    partsDir,
+    ...(existsSync(pricebookFile) ? { pricebookFile } : {}),
+    pricingAssumptions: ['命令行未读取 userData/machine-pricing.json，使用工程默认系数与工时单价。']
+  });
+  caseData = built.caseData;
+  design = built.design;
+}
 
 // --move <partId>:<dx>,<dy>,<dz>：试摆位用。可重复；只改中心点，不改尺寸/旋转。
 const moves = [];
@@ -102,8 +143,14 @@ for (let i = 0; i < args.length; i += 1) {
 }
 
 if (withGeometry) {
-  // 概念占位体（geometryFidelity='conceptual-estimate'）：给客户端画“示意装配”，不是制造几何
-  caseData.geometry = generateMachineGeometry(design.config, {});
+  // 设计文件走「按 config 派生」的统一入口（缓存塔 / 输送线 / 工位机型各有建造器）；
+  // brief 路径保持原有口径不变，避免影响既有评估与截图基线。
+  caseData.geometry = designFile
+    ? resolveMachineGeometry(design.config).geometry
+    : generateMachineGeometry(design.config, {});
+  // 点位表是「点位是否接入 PLC」的判据，设计文件路径必须自己补：brief 路径由
+  // buildMachineCase 一并给出。
+  if (designFile) caseData.ioMap = buildMachineIoMap(design.config);
   const insertIndex = args.indexOf('--insert-part');
   if (insertIndex >= 0) {
     const spec = args[insertIndex + 1] ?? '';
@@ -248,40 +295,35 @@ if (withGeometry) {
   const finalLinkage = () => preparedLinkage ??= buildLinkage(caseData.geometry, cycleMsFromThroughput(Number(caseData.cycleAnalysis?.throughputPerMin ?? 0)) ? {cycleMs: cycleMsFromThroughput(Number(caseData.cycleAnalysis?.throughputPerMin ?? 0))} : {});
   let preparedMotion;
   const finalMotion = () => preparedMotion ??= checkMotionEnvelope(caseData.geometry, finalLinkage());
-  // 3D 联动调试：把几何里的运动轴排成时间线，并把 IO 点位与 PLC IO 表对账
+  // 3D 联动调试：把几何里的运动轴排成时间线，并把 IO 点位与 PLC IO 表对账。
+  // 统一走 buildLinkageDocument：三类机型（工位/输送线/缓存塔）同一份生成逻辑，
+  // 点位状态（是否已接入 PLC）也由它给，界面上不再各算一套。
   const linkageIndex = args.indexOf('--linkage');
   if (linkageIndex >= 0) {
     const throughput = Number(caseData.cycleAnalysis?.throughputPerMin ?? 0);
     const cycleMs = cycleMsFromThroughput(throughput) ?? undefined;
-    const linkage = finalLinkage();
-    const ioRows = Array.isArray(caseData.ioMap?.rows) ? caseData.ioMap.rows : [];
-    const ioPoints = new Set(ioRows.map((row) => String(row.point)));
-    const used = [...new Set(linkage.steps.flatMap((step) => step.io))];
-    // 预生成整段动画的帧：Qt 只按帧显示，不在客户端做运动学插值
     const framesIndex = args.indexOf('--linkage-frames');
-    const frameCount = framesIndex >= 0 ? Math.max(2, Math.min(600, Number(args[framesIndex + 1]) || 60)) : 60;
-    const frames = [];
-    for (let i = 0; i < frameCount; i += 1) {
-      const t = Math.round((linkage.cycleMs * i) / frameCount);
-      const pose = poseAt(linkage, t);
-      frames.push({ tMs: t, activeStepNos: linkage.steps.filter(step => t >= step.startMs && t < step.endMs).map(step => step.stepNo), offsets: pose.offsets, rotZDeg: pose.rotZDeg, activeIO: pose.activeIO, activeSteps: pose.activeSteps });
-    }
     const motionWanted = args.indexOf('--motion-check') >= 0;
-    caseData.linkage = {
-      ...(motionWanted ? { motion: finalMotion() } : {}),
-      geometryRevision,
-      cycleMs: linkage.cycleMs,
-      cycleMsSource: cycleMs ? 'cycleAnalysis.throughputPerMin' : 'computed-from-axis-durations',
-      axisCount: linkage.axes.length,
-      stepCount: linkage.steps.length,
-      steps: linkage.steps,
-      frames,
-      io: {
-        used,
-        // 运动轴引用的点位必须在 PLC IO 表里；缺了就是「3D 动了但 PLC 没这个点」
-        missing: used.filter((point) => ioPoints.size > 0 && !ioPoints.has(point)),
-        matched: used.filter((point) => ioPoints.has(point)).length
+    const doc = buildLinkageDocument(
+      { config: design.config, geometry: caseData.geometry },
+      {
+        frameCount: framesIndex >= 0 ? Number(args[framesIndex + 1]) || 60 : 60,
+        motionCheck: motionWanted,
+        ...(cycleMs === undefined ? {} : { cycleMs })
       }
+    );
+    caseData.linkage = {
+      geometryRevision,
+      cycleMs: doc.cycleMs,
+      cycleMsSource: cycleMs ? 'cycleAnalysis.throughputPerMin' : 'computed-from-axis-durations',
+      axisCount: doc.axisCount,
+      stepCount: doc.stepCount,
+      steps: doc.steps,
+      frames: doc.frames,
+      io: doc.io,
+      warnings: doc.warnings,
+      ...(doc.motion ? { motion: doc.motion } : {}),
+      ...(doc.motionSummary ? { motionSummary: doc.motionSummary } : {})
     };
   }
   // PLC 深度体检：预检缺口 → 最小补齐 → 逐工位切片生成步序 → 生成工程 → 程序↔3D 逐站对账

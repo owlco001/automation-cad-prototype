@@ -16,6 +16,7 @@ import { demoMachineConfig, validateMachineConfig, type MachineConfig } from './
 import { buildMachineIoMap, type MachineIoMapRow } from '../machine/io-map.ts';
 import { registerLinkagePoseBridge } from './linkage-bridge.ts';
 import { setLinkagePoseResetter } from '../agent/linkage-panel.ts';
+import { mountLinkagePanel, renderLinkageError } from '../agent/linkage-mount.ts';
 import { createScene3D, type Commission3DStats, type CommissionKinematicsMode, type CommissionScene3D } from './scene3d.ts';
 import type { GeomLayout } from '../machine/geometry.ts';
 import type { KinematicsAnnotation } from '../cad/kinematics-ui.ts';
@@ -91,6 +92,8 @@ interface Elements {
   scene3dHost: HTMLElement;
   scene3dMode: HTMLElement;
   scene3dToggle: HTMLInputElement;
+  linkageActive: HTMLButtonElement;
+  linkageSlot: HTMLElement;
   diagnosis: HTMLElement;
   diagnosisSummary: HTMLElement;
   export: HTMLButtonElement;
@@ -831,6 +834,36 @@ async function loadSavedConfig(): Promise<void> {
   }
 }
 
+/**
+ * 「当前机型」联动：不再用一句话需求重跑管线，而是让主进程按**已应用的设计**
+ * （userData/machine 里的 active 指针）出时间线与帧。
+ *
+ * 这条路径是缓存塔/输送线这类 `config` 派生机型的唯一播放入口：它们不由 `synth`
+ * 从 brief 生成，以前在界面上点不出来。
+ */
+async function openActiveMachineLinkage(): Promise<void> {
+  const slot = elements?.linkageSlot;
+  if (!slot) return;
+  const machine = (window as any).desktop?.machine ?? (window as any).machine;
+  if (!machine || typeof machine.linkage !== 'function') {
+    renderLinkageError(slot, '联动只在桌面版可用');
+    return;
+  }
+  slot.innerHTML = '<div class="acp-linkage-loading">正在按当前机型生成联动时间线…</div>';
+  try {
+    const response = await machine.linkage({ source: 'active', frames: 120 });
+    if (response && typeof response === 'object' && response.ok === false) {
+      throw new Error(String(response.message ?? '联动数据不可用'));
+    }
+    const linkage = response && typeof response === 'object' && 'linkage' in response
+      ? (response as any).linkage
+      : response;
+    mountLinkagePanel(slot, linkage);
+  } catch (error) {
+    renderLinkageError(slot, error instanceof Error ? error.message : String(error));
+  }
+}
+
 function bindEvents(): void {
   if (!elements) return;
   elements.kind.addEventListener('change', updateKindFields);
@@ -842,6 +875,7 @@ function bindEvents(): void {
   elements.scene3dToggle.addEventListener('change', () => {
     scene3d?.setEnabled(elements?.scene3dToggle.checked ?? true);
   });
+  elements.linkageActive.addEventListener('click', () => void openActiveMachineLinkage());
   elements.export.addEventListener('click', () => void exportReport());
   elements.pointsBody.addEventListener('change', (event) => {
     const input = (event.target as HTMLElement).closest<HTMLInputElement>('[data-point-address]');
@@ -904,6 +938,10 @@ function buildPanel(): void {
       <div class="acp-section-title"><span>3D 联动</span><label class="acp-switch"><input type="checkbox" id="commission3dToggle" checked>启用</label></div>
       <div class="acp-note" id="commission3dMachine">${machineSummary()}</div>
       <div class="commission-3d-mode" id="commission3dMode" data-mode="config">配置驱动 · 尚未加载运动学标注</div>
+      <div class="commission-linkage">
+        <button type="button" class="acp-btn" id="commissionLinkageActive">联动调试（当前机型）…</button>
+        <div class="acp-linkage-slot" id="commissionLinkageSlot"></div>
+      </div>
       <div class="commission-3d" id="commission3dHost"></div>
       <div class="acp-section-title"><span>PLC 连接</span><b>28 点位</b></div>
       <div class="acp-field">
@@ -993,6 +1031,8 @@ function buildPanel(): void {
     scene3dHost: get<HTMLElement>('#commission3dHost'),
     scene3dMode: get<HTMLElement>('#commission3dMode'),
     scene3dToggle: get<HTMLInputElement>('#commission3dToggle'),
+    linkageActive: get<HTMLButtonElement>('#commissionLinkageActive'),
+    linkageSlot: get<HTMLElement>('#commissionLinkageSlot'),
     diagnosis: get<HTMLElement>('#commissionDiagnosis'),
     diagnosisSummary: get<HTMLElement>('#commissionDiagnosisSummary'),
     export: get<HTMLButtonElement>('#commissionExport'),
