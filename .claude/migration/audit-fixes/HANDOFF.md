@@ -64,7 +64,7 @@
 - Audit guard and `git diff --check` passed.
 
 ## Remaining
-- No GitHub Actions post-change run was triggered.
+- GitHub Actions post-change run is complete: run `48073768831` has `headSha=a66f662146939b36ab29f2277bfc25efb2c4c567` and conclusion `success`; Electron smoke, unit, FeatureTree real geometry, Qt/OCCT, and Windows jobs all passed.
 - Real Windows installer, PLC/broker hardware and B-rep kernel acceptance were not run. Material gate proves the current Electron CAD canvas pixel output, not B-rep truth.
 - Full suite includes expected diagnostic stderr from negative tests; no failed assertions.
 
@@ -76,7 +76,7 @@
 
 ## Handoff — R15 next steps
 - Local evidence is complete: real-kernel targeted test 28/28, `build:ext`, `modules:verify` (7/12 chunks) and `git diff --check` passed.
-- Verify the pushed `fix-audit-findings` branch is at the current local HEAD and inspect the GitHub Actions run whose `headSha` exactly matches it; local success is not a CI claim.
+- CI verification is complete: GitHub run `48073768831` matches `headSha=a66f662146939b36ab29f2277bfc25efb2c4c567` and all jobs passed.
 - Do not merge `main`, deploy, or push Gitee. Keep the remaining items below separate from R15.
 - Remaining highest-value items: successful temp lifecycle protocol, channel decision, and platform/hardware/release acceptance.
 
@@ -86,4 +86,4 @@
 - 修正过期的 pack 懒加载断言：全文搜索按当前契约加载全部 9 个含零件的启用包（而非旧的 2 个），本地实测 `loaded=9`, `parts=617`。
 - 本地验收：`npm run build:ext` exit 0；`npm run modules:verify` exit 0（`chunked=7/12`）；完整 Electron 冒烟 `SMOKE_OK`、`OWNED_PROCESS_STOP remaining=[]`；`npm test` **3982 tests / 3979 pass / 3 skipped / 0 fail**；`git diff --check` exit 0；复查无 Electron/Xvfb/sidecar 残留。
 - 预期 stderr（模块关闭 IPC、参数化 sidecar 未启动、审计坏行）来自既有负向场景，未造成断言失败。
-- 待完成：将本轮提交推送到 GitHub `fix-audit-findings`，再以 `headSha` 精确匹配的 Actions run 作为 CI 证据；不合并 `main`、不发布、不推送 Gitee。
+- GitHub CI receipt: https://github.com/owlco001/automation-cad-prototype/actions/runs/48073768831 — all 7 jobs passed for `a66f662`; no merge, deployment, release, or Gitee branch remains.
