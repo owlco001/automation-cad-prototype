@@ -273,6 +273,29 @@ def identity_request_error(payload: Any) -> str | None:
     return None
 
 
+def _require_solid_geometry(shape: Any, stage: str, fmt: str, part_id: str | None = None, part_index: int | None = None) -> tuple[int, float]:
+    """导出前确认几何仍有实体和正体积，拒绝「空几何但文件非空」的假成功。
+
+    build123d/OCCT 可能把完全被切空的形状导出成非空 STEP（例如只剩空
+    Compound 的 3,107 B 文件）。字节数检查无法证明里面有可制造实体；这里在
+    导出前检查最终形状的实体数与体积，失败沿用调用方的清理和 400 响应路径。
+    """
+    solids = len(shape.solids())
+    volume = float(shape.volume)
+    if solids > 0 and math.isfinite(volume) and volume > 0:
+        return solids, volume
+    if part_index is not None:
+        target = f"第 {part_index} 件「{part_id}」"
+    elif part_id:
+        target = f"「{part_id}」"
+    else:
+        target = ""
+    raise ValueError(
+        f"{stage} {fmt} 失败：{target}几何为空或没有实体（solids={solids}，volume={volume:g}）。"
+        f"请检查该件是否被切空或几何退化后重试"
+    )
+
+
 def _require_export(path: str, stage: str, fmt: str, part_id: str | None = None, part_index: int | None = None) -> int:
     """导出产物必须真实落盘：不存在或 0 字节一律抛 ValueError，返回字节数。
 
@@ -484,6 +507,7 @@ class Handler(BaseHTTPRequestHandler):
                 for fmt in wants:
                     path = os.path.join(outdir, f"part.{fmt}")
                     t = time.perf_counter()
+                    _require_solid_geometry(shape, "制造导出", fmt.upper())
                     if fmt == "step":
                         bd.export_step(shape, path)
                     else:
@@ -499,6 +523,7 @@ class Handler(BaseHTTPRequestHandler):
                         raw_id = str(item.get("id") or f"part-{index + 1}")
                         safe = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in raw_id)[:40]
                         part_path = os.path.join(outdir, f"{index + 1:02d}-{safe}.stl")
+                        _require_solid_geometry(placed, "逐件导出", "STL", part_id=raw_id, part_index=index + 1)
                         bd.export_stl(placed, part_path, tolerance=0.1)
                         part_bytes = _require_export(part_path, "逐件导出", "STL", part_id=raw_id, part_index=index + 1)
                         bb = placed.bounding_box()

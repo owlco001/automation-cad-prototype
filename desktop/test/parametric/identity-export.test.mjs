@@ -450,6 +450,35 @@ try:
         "mergeMode": (body.get("stats") or {}).get("merge", {}).get("mode"),
     }
 
+    # 1b) 空几何：box 被超大 slot 完全切空。STEP 仍可能非空，但请求必须 fail-closed。
+    empty_ops = [
+        {"op": "box", "length": 10, "width": 10, "height": 10},
+        {"op": "slot", "length": 100, "width": 100},
+    ]
+    empty_shape = app.build(empty_ops)
+    with tempfile.TemporaryDirectory(prefix="r15-empty-probe-") as empty_probe_dir:
+        empty_probe_path = os.path.join(empty_probe_dir, "empty.step")
+        app.bd.export_step(empty_shape, empty_probe_path)
+        empty_probe = {
+            "solids": len(empty_shape.solids()),
+            "volume": empty_shape.volume,
+            "stepBytes": os.path.getsize(empty_probe_path),
+        }
+    empty_geometry = {"ops": empty_ops, "exports": ["step"]}
+    empty_before = build_dirs()
+    status, body = post(port, empty_geometry)
+    empty_after = build_dirs()
+    out["scenarios"]["emptyGeometry"] = {
+        "status": status,
+        "ok": body.get("ok"),
+        "error": body.get("error", ""),
+        "geometrySolids": empty_probe["solids"],
+        "geometryVolume": empty_probe["volume"],
+        "probeStepBytes": empty_probe["stepBytes"],
+        "hasFiles": bool(body.get("files")),
+        "newDirs": [name for name in empty_after if name not in empty_before],
+    }
+
     # 2) identityStep === true：伴随文件存在、同目录、件号齐、实体数等于逐件合计
     status, body = post(port, dict(BASE, identityStep=True))
     files = body.get("files") or {}
@@ -703,6 +732,19 @@ test('内核：默认路径不产生 identity 文件，制造 STEP 不含任何�
   assert.deepEqual(scenario.partIds, ['tower-post-01', 'lift-chain-01', 'tray-01']);
   assert.equal(scenario.partSolids, 3);
   assert.deepEqual(scenario.mergedHasPartIds, [false, false, false], 'manufacturing STEP 不得带件号（C8 正演）');
+});
+
+test('内核：最终几何为空时 fail-closed，即使 STEP 可能非空也不回 200', { skip: kernelSkip }, () => {
+  const scenario = kernelReport().emptyGeometry;
+  assert.equal(scenario.geometrySolids, 0, 'fixture 必须被完全切空');
+  assert.equal(scenario.geometryVolume, 0);
+  assert.ok(scenario.probeStepBytes > 0, '底层 OCCT 导出器确实会为这个空形状写出非空 STEP');
+  assert.equal(scenario.status, 400);
+  assert.equal(scenario.ok, false);
+  assert.match(scenario.error, /几何为空或没有实体/);
+  assert.match(scenario.error, /solids=0/);
+  assert.equal(scenario.hasFiles, false, '空几何不许返回半份 files');
+  assert.deepEqual(scenario.newDirs, [], '空几何失败路径必须清理构建目录');
 });
 
 test('内核：identityStep=true 产出同目录 identity.step，件号/实体数与逐件一致', { skip: kernelSkip }, () => {

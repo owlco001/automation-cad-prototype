@@ -113,7 +113,20 @@ slices:
   - id: convergence
     type: convergence
     status: proposed
-    dependencies: [ft-transactions, domain-inputs, agent-contracts, material-ci]
+    dependencies: [ft-transactions, domain-inputs, agent-contracts, material-ci, r15-empty-geometry]
     owner: lead
     verification_commands: [npm test, npm run build:ext, git diff --check]
-    temp_artifacts: []
+  - id: r15-empty-geometry
+    type: implementation
+    status: done
+    owner: lead
+    touched_paths: [spike/build123d/app.py, desktop/test/parametric/identity-export.test.mjs, docs/desktop/R15-EMPTY-GEOMETRY-FAIL-CLOSED.md, HANDOFF-NEXT-SESSION.md, .claude/migration/audit-fixes/HANDOFF.md, .claude/migration/audit-fixes/DECISIONS.md, .claude/migration/audit-fixes/SLICES.yaml, .claude/migration/audit-fixes/SHIP_CHECKLIST.md]
+    contracts: [manufacturing and per-part STL export requires solids>0 and finite positive volume, empty geometry returns 400 without files and removes build directory]
+    deletion_targets: []
+    temp_artifacts: [r15-empty-probe temporary directory managed by TemporaryDirectory]
+    docs_to_update: [docs/desktop/R15-EMPTY-GEOMETRY-FAIL-CLOSED.md, HANDOFF-NEXT-SESSION.md, .claude/migration/audit-fixes/HANDOFF.md, .claude/migration/audit-fixes/DECISIONS.md, .claude/migration/audit-fixes/SHIP_CHECKLIST.md]
+    dependency_changes: []
+    residue_queries: []
+    verification_commands: [python3 -m py_compile ../spike/build123d/app.py, node --check test/parametric/identity-export.test.mjs, node --test test/parametric/identity-export.test.mjs, npm run build:ext, npm run modules:verify, git diff --check]
+    risks: [solids and volume checks are not topology or manufacturability proof, successful build temp lifecycle remains unresolved, cadquery sidecar is out of scope]
+    notes: Real build123d targeted suite passed 28/28, 0 failed, 0 skipped; py_compile and node syntax check passed; build:ext passed (extension.js 2,783,215 B); modules:verify passed (7/12 chunks); git diff --check passed.

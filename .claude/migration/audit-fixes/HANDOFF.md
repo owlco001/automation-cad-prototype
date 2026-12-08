@@ -68,8 +68,14 @@
 - Real Windows installer, PLC/broker hardware and B-rep kernel acceptance were not run. Material gate proves the current Electron CAD canvas pixel output, not B-rep truth.
 - Full suite includes expected diagnostic stderr from negative tests; no failed assertions.
 
-## Next steps
-1. Review the diff on branch `fix-audit-findings` in `/root/workspace/automation-cad-audit-main`.
-2. Run the repository's CI workflow on GitHub when ready.
-3. Perform platform-specific Windows/native-kernel acceptance before release.
-4. Commit/push only after maintainer review; no commit or push was performed in this task.
+## Latest: R15 empty geometry fail-closed
+- `spike/build123d/app.py` now validates final geometry before manufacturing STEP/STL and per-part STL export: at least one solid and finite positive volume. Empty or degenerate results raise into the existing cleanup path, returning `400` without `files`; R14's post-export existence/`size > 0` check remains.
+- Behaviour test `desktop/test/parametric/identity-export.test.mjs` now proves the regression is not merely an empty-file case: `box 10×10×10 + slot 100×100` has `solids=0`, `volume=0`, while the underlying exporter can still write a non-empty STEP. The HTTP request is rejected, the error names `solids=0`, and the build directory is removed.
+- Real build123d targeted suite: **28/28 passed, 0 failed, 0 skipped**. Syntax checks passed. R15 evidence and explicit limits: `docs/desktop/R15-EMPTY-GEOMETRY-FAIL-CLOSED.md`.
+- R15 does not prove topology validity, manufacturability, channel feasibility, successful temp lifecycle, Windows packaging, hardware, or release readiness. The `spike/cadquery` sidecar remains outside this slice.
+
+## Handoff — R15 next steps
+- Local evidence is complete: real-kernel targeted test 28/28, `build:ext`, `modules:verify` (7/12 chunks) and `git diff --check` passed.
+- Verify the pushed `fix-audit-findings` branch is at the current local HEAD and inspect the GitHub Actions run whose `headSha` exactly matches it; local success is not a CI claim.
+- Do not merge `main`, deploy, or push Gitee. Keep the remaining items below separate from R15.
+- Remaining highest-value items: successful temp lifecycle protocol, channel decision, and platform/hardware/release acceptance.
