@@ -164,3 +164,10 @@
 - `verify:step-tower` 真内核 job 通过：16 层 191 件（fuse 后实体/包络/逐件覆盖判据按件表派生），8 层输送基线恢复 90 件口径（此前误设 111 导致内核门禁红）。
 - CI run 48231025336 @ `7495009` 7/7 全绿（unit / Electron smoke / FeatureTree real geometry / Qt×3）。
 - 同步修掉反复出现的 sidecar 端口竞争：`ParametricManager.launch` 对 `PORT_UNAVAILABLE` 与 `address-in-use` 做最多 2 次换端口重试（只在本代 generation 未变化且未请求停止时），避免并行测试撞端口把 unit job 弄红。
+
+## Latest: R25 PLC 字点位 + 层目标址（C）— 2026-12-09
+- 变量表/DB_IO 支持 INT（`IW0` 字地址与 BOOL 位地址分流）；塔新增 `DI-TOWER-LIFT-POSITION`（INT，1..层数）。
+- `targetLevel` 配置（1..levels，缺省顶层）：S2 变「上行到第 N 层」，带 `DI-TOWER-LIFT-POSITION >= N` 条件；映射解析为 `"DB_IO".<变量> >= N`，位置点标注 `steps=[2] / usage=condition`。
+- 修两处连字符点位名解析缺陷（预检分词、translateCondition 双层前缀）。
+- 证据：新增 5 例 `buffer-tower-word-address.test.mjs`；全量 4029 / 4026 pass / 3 skip / 0 fail；`generateProject` 11 文件 4 步，DB 含 `AT %IW0 : INT;`。
+- 局限：ST 侧没有 INT 比较实现，condition 只进映射/说明；LEVEL 的绝对值编码未做硬件标定。

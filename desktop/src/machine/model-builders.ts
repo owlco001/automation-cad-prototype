@@ -499,8 +499,13 @@ export function buildBufferTowerDesign(config: MachineBufferTowerConfig): Record
   // 行程只做「有就用」：参数不合法时**不在这里抛错** —— 判定属于校验/建模入口，
   // 建造器提前抛会让调用方拿到异常而不是结构化缺口（buffer-tower-model 用例盯着这一点）。
   let liftTravelMm: number | undefined;
+  let targetLevel = Number.isSafeInteger(config.targetLevel) && Number(config.targetLevel) > 0
+    ? Number(config.targetLevel)
+    : config.levels;
   try {
-    liftTravelMm = bufferTowerParamsFromConfig({ bufferTower: config }).liftTravelMm;
+    const params = bufferTowerParamsFromConfig({ bufferTower: config });
+    liftTravelMm = params.liftTravelMm;
+    targetLevel = params.targetLevel;
   } catch {
     liftTravelMm = undefined;
   }
@@ -547,7 +552,17 @@ export function buildBufferTowerDesign(config: MachineBufferTowerConfig): Record
       // 与联动时间线互补：联动证明动作形态，序列证明工艺步骤。
       sequence: [
         { id: 'S1', name: '第 1 层进板', action: 'extend', point: 'DO-TOWER-TRANSFER-IN', waitPoints: ['DI-TOWER-TRANSFER-IN-DONE'], timeoutMs: 5000 },
-        { id: 'S2', name: '上行到目标层', action: 'extend', point: 'DO-TOWER-LIFT-UP', waitPoints: ['DI-TOWER-LIFT-UP-POS'], timeoutMs: Math.max(1000, Math.round(((liftTravelMm ?? 2700) / 200) * 2000)) },
+        // 「去第 N 层」：N 取自 targetLevel（缺省顶层）。条件比较挂在 INT 层目标址上；
+        // 上行到位限位仍作为顶位保护，平台侧的绝对值比较由目标平台实现（见 README 局限）。
+        {
+          id: 'S2',
+          name: `上行到第 ${targetLevel} 层`,
+          action: 'extend',
+          point: 'DO-TOWER-LIFT-UP',
+          waitPoints: ['DI-TOWER-LIFT-UP-POS'],
+          condition: `DI-TOWER-LIFT-POSITION >= ${targetLevel}`,
+          timeoutMs: Math.max(1000, Math.round(((liftTravelMm ?? 2700) / 200) * 2000))
+        },
         { id: 'S3', name: '目标层出板', action: 'retract', point: 'DO-TOWER-TRANSFER-OUT', waitPoints: ['DI-TOWER-TRANSFER-OUT-DONE'], timeoutMs: 5000 },
         { id: 'S4', name: '下行回第 1 层', action: 'retract', point: 'DO-TOWER-LIFT-DOWN', waitPoints: ['DI-TOWER-LIFT-DOWN-POS'], timeoutMs: Math.max(1000, Math.round(((liftTravelMm ?? 2700) / 200) * 2000)) }
       ]

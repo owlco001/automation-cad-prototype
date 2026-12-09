@@ -130,7 +130,8 @@ export type PlcBomInput =
 export interface TagRow {
   address: string;
   name: string;
-  type: 'BOOL';
+  /** 变量表/DB_IO 的数据类型：离散点 BOOL；层目标址这类模拟读数用 INT。 */
+  type: 'BOOL' | 'INT';
   comment: string;
   station: string;
 }

@@ -88,7 +88,7 @@ registerMachineGeometryBuilder({
 |---|---|---|---|
 | 工位机型（`station-generator`） | 几何生成器直接写 `points`（分度/夹爪/气缸） | 按执行机构 | 点位与 io-map 同源 |
 | 输送/转向/移载（`conveyor-assembly`） | 几何轴按同名 id 从 `config.actuators` 取 | `turner-lift/rotary`、`transfer-lift/push` | 单点驱动走「去程亮、回程空」 |
-| 缓存塔（`buffer-tower-assembly`） | config 声明升降台 + 方向化限位 + 层位 + 层内输送，逐层光电由 `bufferTowerIoPoints` 补 | `tower-lift` | PLC 可生成（工艺链 4 步：进板→上行→出板→下行）；板走输送机（不随机台）；层位按绝对值读但 PLC 字点位未建模；通道默认已断开设开口 360×1120（件数 191） |
+| 缓存塔（`buffer-tower-assembly`） | config 声明升降台 + 方向化限位 + 层位 + 层目标址（INT）+ 层内输送，逐层光电由 `bufferTowerIoPoints` 补 | `tower-lift` | PLC 可生成（工艺链 4 步：进板→上行到第 N 层→出板→下行）；板走输送机；通道默认已断开设开口 360×1120（件数 191）；层目标址条件只进映射，ST 侧 INT 比较未实现 |
 
 ## 6. 诚实边界（不要用联动结论替代这些验证）
 

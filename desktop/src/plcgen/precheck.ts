@@ -249,15 +249,27 @@ function checkActuatorSensors(config: PlcGenConfig, unbound: readonly DesignIssu
   }
 }
 
-function stepPointRefs(step: PlcSequenceStep): Array<{ point: string; field: string }> {
+function stepPointRefs(step: PlcSequenceStep, knownNames: readonly string[] = []): Array<{ point: string; field: string }> {
   const refs: Array<{ point: string; field: string }> = [];
   if (step.point) refs.push({ point: step.point, field: 'point' });
   for (const field of ['points', 'setPoints', 'resetPoints', 'waitPoints', 'sets', 'resets', 'waits'] as const) {
     for (const point of step[field] ?? []) refs.push({ point, field });
   }
   if (step.condition) {
+    // 条件里可能引用**带连字符的完整点位名**（如 DI-TOWER-LIFT-POSITION）：
+    // 先按已知点位名整词剥离，剩下的文本再走旧的分词规则，
+    // 否则 `\b[A-Za-z_]\w*\b` 会把它拆成 DI / TOWER / LIFT / POSITION 并误报不存在。
+    let text = step.condition;
+    for (const name of [...knownNames].sort((a, b) => b.length - a.length)) {
+      if (!name) continue;
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const full = new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`, 'gi');
+      if (!full.test(text)) continue;
+      refs.push({ point: name, field: 'condition' });
+      text = text.replace(full, ' ');
+    }
     const pattern = /%?(?:[IQ]\d+\.\d+|[XY]\d+|DI\d+(?:\.\d+)?|DQ\d+(?:\.\d+)?|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
-    for (const match of step.condition.match(pattern) ?? []) {
+    for (const match of text.match(pattern) ?? []) {
       if (/^(?:TRUE|FALSE|AND|OR|NOT|XOR|MOD)$/i.test(match)) continue;
       refs.push({ point: match, field: 'condition' });
     }
@@ -265,7 +277,7 @@ function stepPointRefs(step: PlcSequenceStep): Array<{ point: string; field: str
   return refs;
 }
 
-function sequencePointIssues(config: PlcGenConfig, known: Set<string>, errors: Issue[]): void {
+function sequencePointIssues(config: PlcGenConfig, known: Set<string>, errors: Issue[], knownNames: readonly string[] = []): void {
   const sequences: Array<{ steps: readonly PlcSequenceStep[]; name: string }> = [];
   if (config.sequence) sequences.push({ steps: config.sequence, name: 'sequence' });
   if (config.steps) sequences.push({ steps: config.steps, name: 'steps' });
@@ -273,7 +285,7 @@ function sequencePointIssues(config: PlcGenConfig, known: Set<string>, errors: I
   for (const sequence of sequences) {
     for (const [stepIndex, step] of sequence.steps.entries()) {
       const checked = new Set<string>();
-      for (const ref of stepPointRefs(step)) {
+      for (const ref of stepPointRefs(step, knownNames)) {
         const key = normalizePointKey(ref.point);
         if (known.has(key) || checked.has(`${ref.field}:${key}`)) continue;
         checked.add(`${ref.field}:${key}`);
@@ -546,7 +558,7 @@ export function precheck(config: PlcGenConfig, bom?: PlcBomInput): PrecheckResul
     errors.push(issue('SAFETY_DOOR_UNDEFINED', '安全门未定义：请在 safety.safetyDoor 指定安全门/光栅点位，或为传感器设置 role=safetyDoor'));
   }
 
-  sequencePointIssues(config, known, errors);
+  sequencePointIssues(config, known, errors, definitions.map((definition) => definition.point));
   checkDoubleCoil(config, errors);
   checkBomCapacity(config, bom, errors, warnings);
 

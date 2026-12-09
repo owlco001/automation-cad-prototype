@@ -35,23 +35,31 @@ function addressOf(area: 'input' | 'output', index: number): string {
   return `${area === 'input' ? 'I' : 'Q'}${Math.floor(index / 8)}.${index % 8}`;
 }
 
+/** INT（字）地址：I/Q 区各从 W0 起单独编号，避免和 BOOL 的位地址冲突。 */
+function wordAddressOf(area: 'input' | 'output', index: number): string {
+  return `${area === 'input' ? 'I' : 'Q'}W${index}`;
+}
+
 /** 按 I 区、Q 区分开顺序分配地址；点位先按自然序稳定排序。 */
 export function buildTags(config: PlcGenConfig): TagTable {
   const refs = collectIoRefs(config);
   const usedNames = new Set<string>();
   let inputIndex = 0;
   let outputIndex = 0;
+  let inputWordIndex = 0;
+  let outputWordIndex = 0;
   const rows: TagRow[] = refs.map((ref) => {
-    const address = ref.area === 'input'
-      ? addressOf('input', inputIndex++)
-      : addressOf('output', outputIndex++);
+    const isWord = ref.valueType === 'INT';
+    const address = isWord
+      ? (ref.area === 'input' ? wordAddressOf('input', inputWordIndex++) : wordAddressOf('output', outputWordIndex++))
+      : (ref.area === 'input' ? addressOf('input', inputIndex++) : addressOf('output', outputIndex++));
     const owner = ref.actuatorName
       ?? (ref.station === '安全' ? '安全回路' : '通用');
     const name = uniqueName(`${ref.station}_${owner}_${ref.purpose}`, usedNames);
     return {
       address,
       name,
-      type: 'BOOL',
+      type: isWord ? 'INT' : 'BOOL',
       comment: ref.comment,
       station: ref.station
     };

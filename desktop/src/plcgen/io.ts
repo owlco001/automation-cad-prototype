@@ -19,6 +19,8 @@ export interface ParsedPointAddress {
 
 export interface IoRef {
   point: string;
+  /** 数据类型：缺省 BOOL；层目标址这类模拟读数用 INT（变量表/DB_IO 直接据此声明）。 */
+  valueType?: 'BOOL' | 'INT';
   /** 配置里的显式源地址（如有），仅用于映射与步序引用。 */
   sourceAddress?: string;
   area: IoArea;
@@ -277,14 +279,15 @@ function sensorPurpose(sensor: SensorConfig, actuator: ActuatorConfig | undefine
  * 用途：预检（precheck）判断步序引用的点位是否存在时，必须认识这些点；
  * 变量表（tags）与点位表（io-map）也必须认识。三处共用本函数，避免「有的地方有、有的地方没有」。
  */
-export function machineExtraPointDefinitions(config: PlcGenConfig): Array<{ point: string; area: IoArea; path: string }> {
+export function machineExtraPointDefinitions(config: PlcGenConfig): Array<{ point: string; area: IoArea; path: string; valueType: 'BOOL' | 'INT' }> {
   const towerRaw = (config as { bufferTower?: { kind?: unknown } }).bufferTower;
   if (!towerRaw || towerRaw.kind !== 'tower') return [];
   const params = bufferTowerParamsFromConfig({ bufferTower: towerRaw as never });
   return bufferTowerIoPoints(params).map((entry, index) => ({
     point: entry.point,
     area: entry.area,
-    path: `bufferTower.points[${index}]`
+    path: `bufferTower.points[${index}]`,
+    valueType: entry.type ?? 'BOOL'
   }));
 }
 
@@ -301,7 +304,8 @@ export function collectIoRefs(config: PlcGenConfig): IoRef[] {
     comment: string,
     path: string,
     actuatorName?: string,
-    sourceAddress?: string
+    sourceAddress?: string,
+    valueType?: 'BOOL' | 'INT'
   ): void => {
     const trimmed = point.trim();
     if (!trimmed) return;
@@ -319,6 +323,7 @@ export function collectIoRefs(config: PlcGenConfig): IoRef[] {
     };
     if (actuatorName) ref.actuatorName = actuatorName;
     if (sourceAddress?.trim()) ref.sourceAddress = sourceAddress.trim();
+    if (valueType === 'INT') ref.valueType = 'INT';
     refs.push(ref);
     order += 1;
   };
@@ -420,7 +425,10 @@ export function collectIoRefs(config: PlcGenConfig): IoRef[] {
         '进出料',
         entry.purpose,
         entry.comment,
-        'bufferTower'
+        'bufferTower',
+        undefined,
+        undefined,
+        entry.type ?? 'BOOL'
       );
     }
   }

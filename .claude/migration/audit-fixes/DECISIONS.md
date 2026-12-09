@@ -53,3 +53,9 @@
    (b) 40 处断言迁移完成：塔件族/槽位校验改为「每层块数由模式派生」；`verify-step-tower` 基线常量 191/111，导出边界测试改为从件表派生（不再写死 146/147），`STEP 内核输入仍是 N 件` 标签模板化；`verify-channel` 的通道证据显式跑旧几何（channel:false）复现缺口，并新增「生产默认无台面×托板命中」检查；遮挡 witness 件号更新为 in/out 段；`pv-buffer-regenerate` 槽位件族兼容两种形状。
    (c) 对照守卫保留：拼回整块托板 / 显式 channel:false 时，规格、sweep、可行性必须重新报缺口（不许因为默认开通道而弱化判据）。
    (d) 待验证：真内核实体数/合并比例/包络基线以 CI（verify:step-tower）为准；本地无 build123d，常量按件表派生，若内核比例超界由 CI 暴露再调。
+18. R25（2026-12-09）：PLC 字点位（INT）与「去第 N 层」层目标址（C 片完成）。
+   (a) 变量表/DB_IO 支持 INT：`TagRow.type` 放宽为 BOOL|INT；IO 收集带 `valueType`；INT 用字地址 `IW<n>`/`QW<n>`（与 BOOL 位地址分开编号，互不冲突）；DB_IO 直接输出 `AT %IW0 : INT;`。
+   (b) 塔新增 `DI-TOWER-LIFT-POSITION`（INT，1..层数，绝对值层位读数）进点位表；`DI-TOWER-LIFT-LEVEL` 仍是 BOOL 到位。
+   (c) 层目标址：`config.bufferTower.targetLevel`（1..levels，缺省顶层，越界/非整数直接 CONFIG_RANGE）；工艺链 S2 改名为「上行到第 N 层」并带 `condition: DI-TOWER-LIFT-POSITION >= N`；映射里该条件被解析成 `"DB_IO".<变量> >= N`，位置点 `steps=[2]`、`stepUsage=[condition]`。
+   (d) 条件解析修了两处「连字符点位名」缺陷：预检分词会把它拆成 DI/TOWER/…（现在先整词剥离已知点位）；`translateCondition` 的标识符正则不含连字符（现在先把 symbols 里的原始点位名整词替换成变量名，再走原分词，避免双层 `"DB_IO"."DB_IO".`）。
+   (e) 明确局限：ST/OB 生成器目前没有 INT 比较指令（`condition` 只进映射与说明，用于目标平台实现/现场标定）；`DI-TOWER-LIFT-LEVEL` 仍是 BOOL，绝对值编码方式未在硬件层标定；这些都写进 README/本决策，不得据此声称「层目标址已在 PLC 程序里闭环」。

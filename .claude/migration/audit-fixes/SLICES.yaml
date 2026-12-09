@@ -259,3 +259,11 @@ slices:
     contracts: [塔点位含层内输送 2 出 2 入；序列 4 步各带到位等待；--plc 仅对显式 sequence 报程序步数]
     verification_commands: [node --test test/machine/buffer-tower-io.test.mjs test/machine/buffer-tower-plc.test.mjs, node scripts/verify-linkage-design.mjs --design ../docs/desktop/eval/tower-16-design.json --design ../docs/desktop/eval/cell-3st-design.json --strict --motion --plc, npm test, npm run build:ext]
     notes: 实测 generated 11 文件 / 4 步 / 4 waits；台面输送段几何未做（会改件数基线）。
+  - id: tower-word-address
+    type: implementation
+    status: done
+    owner: lead
+    touched_paths: [desktop/src/plcgen/types.ts, desktop/src/plcgen/io.ts, desktop/src/plcgen/tags.ts, desktop/src/plcgen/precheck.ts, desktop/src/plcgen/sequence.ts, desktop/src/machine/buffer-tower-assembly.ts, desktop/src/machine/model-builders.ts, desktop/test/machine/buffer-tower-word-address.test.mjs, desktop/test/machine/buffer-tower-io.test.mjs, desktop/test/machine/buffer-tower-plc.test.mjs]
+    contracts: [INT 点位用字地址 IW/QW；DB_IO 声明 INT；targetLevel 条件进映射并解析成 DB 变量；越界报 CONFIG_RANGE]
+    verification_commands: [node --test test/machine/buffer-tower-word-address.test.mjs test/machine/buffer-tower-io.test.mjs test/machine/buffer-tower-plc.test.mjs, npm test, npm run build:ext]
+    notes: ST 侧 INT 比较未实现（condition 仅映射/说明）；LEVEL 绝对值编码未标定。

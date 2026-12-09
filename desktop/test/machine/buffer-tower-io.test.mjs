@@ -24,7 +24,7 @@ function tower(levels) {
 
 test('16 层塔：升降 2 出 + 限位 2 入 + 层位 + 层光电 16 + 层内输送 2 出 2 入，地址连续且不重复', () => {
   const io = buildMachineIoMap(tower(16));
-  assert.equal(io.rows.length, 25, '升降 2 出 + 限位 2 入 + 层位 1 + 层光电 16 + 层内输送 2 出 2 入');
+  assert.equal(io.rows.length, 26, '升降 2 出 + 限位 2 入 + 层位 1 + 层目标址 1 + 层光电 16 + 层内输送 2 出 2 入');
 
   const byPoint = new Map(io.rows.map((row) => [row.point, row]));
   for (const point of ['DO-TOWER-LIFT-UP', 'DO-TOWER-LIFT-DOWN']) {
@@ -61,16 +61,20 @@ test('16 层塔：升降 2 出 + 限位 2 入 + 层位 + 层光电 16 + 层内�
   const addresses = io.rows.map((row) => row.address);
   assert.equal(new Set(addresses).size, addresses.length, '地址不许重复');
   // I 区与 Q 区各自从 0.0 起连续分配
-  const inputAddrs = io.rows.filter((row) => row.direction === '输入').map((row) => row.address);
+  // INT（IW）行不占位地址序号，位地址连续性只按 BOOL 输入算
+  const inputAddrs = io.rows.filter((row) => row.direction === '输入' && /^I\d+\.\d+$/.test(row.address)).map((row) => row.address);
   assert.equal(inputAddrs[0], 'I0.0');
   assert.equal(inputAddrs[inputAddrs.length - 1], `I${Math.floor((inputAddrs.length - 1) / 8)}.${(inputAddrs.length - 1) % 8}`);
+  const wordRows = io.rows.filter((row) => /^IW\d+$/.test(row.address));
+  assert.equal(wordRows.length, 1, '层目标址只占 1 个字地址');
+  assert.match(wordRows[0].point, /POSITION/);
   const outputAddrs = io.rows.filter((row) => row.direction === '输出').map((row) => row.address);
   assert.deepEqual(outputAddrs.slice().sort(), ['Q0.0', 'Q0.1', 'Q0.2', 'Q0.3'], '升降 2 + 层内输送 2 共 4 路输出');
 });
 
 test('8 层塔：行数随层数变化，不把 16 层口径写死', () => {
   const io = buildMachineIoMap(tower(8));
-  assert.equal(io.rows.length, 17);
+  assert.equal(io.rows.length, 18);
   assert.equal(io.rows.filter((row) => /^DI-TOWER-LAYER-\d+$/.test(row.point)).length, 8);
 });
 

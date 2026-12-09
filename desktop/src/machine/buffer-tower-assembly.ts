@@ -152,6 +152,11 @@ export interface MachineBufferTowerConfig {
   frame: BufferTowerFrame;
   /** 第 1 层兼作进出料工位（固定 1，避免把「货位数」说成「可服务储位数」） */
   transferLevel: 1;
+  /**
+   * 层目标址（1..levels）：工艺链里「上行到第 N 层」的条件比较用。
+   * 缺省 = 顶层（levels）。这是**软件目标值**，不是硬件标定。
+   */
+  targetLevel?: number;
 }
 
 export interface ResolvedBufferTowerParams {
@@ -163,6 +168,8 @@ export interface ResolvedBufferTowerParams {
   panel: BufferTowerPanel;
   inbound: BufferTowerInbound;
   frameSectionMm: number;
+  /** 层目标址（1..levels）：缺省顶层。 */
+  targetLevel: number;
   /** 按柱高反算出的最小立柱截面（mm） */
   requiredColumnSectionMm: number;
   columnSectionMm: number;
@@ -315,7 +322,19 @@ export function normalizeBufferTowerConfig(raw: unknown): MachineBufferTowerConf
   if (transferLevel !== 1) {
     fail('CONFIG_RANGE', `config.bufferTower.transferLevel 必须是 1（本期只有第 1 层兼作进出料位，收到 ${transferLevel}）`);
   }
-  return { kind: 'tower', towers, slotsPerTower, levels, slotsPerLevel, layerPitchMm, panel, inbound, frame, transferLevel: 1 };
+  let targetLevel: number | undefined;
+  if (raw.targetLevel !== undefined) {
+    const value = requireNumber(raw, 'targetLevel', 'config.bufferTower.targetLevel', { integer: true });
+    if (value < 1 || value > levels) {
+      fail('CONFIG_RANGE', `config.bufferTower.targetLevel 必须在 1..${levels}（收到 ${value}）`);
+    }
+    targetLevel = value;
+  }
+  return {
+    kind: 'tower', towers, slotsPerTower, levels, slotsPerLevel, layerPitchMm, panel, inbound, frame,
+    transferLevel: 1,
+    ...(targetLevel === undefined ? {} : { targetLevel })
+  };
 }
 
 /**
@@ -416,7 +435,8 @@ export function bufferTowerParamsFromConfig(config: { bufferTower?: MachineBuffe
     columnHeightMm,
     topLayerZMm,
     liftTravelMm: Math.round((levels - 1) * layerPitchMm),
-    postTopZMm: columnHeightMm
+    postTopZMm: columnHeightMm,
+    targetLevel: normalized.targetLevel ?? levels
   };
 }
 
@@ -920,6 +940,8 @@ export interface BufferTowerIoPoint {
   area: 'input' | 'output';
   purpose: string;
   comment: string;
+  /** 数据类型：缺省 BOOL；层目标址这类模拟读数用 INT。 */
+  type?: 'BOOL' | 'INT';
 }
 
 export function bufferTowerIoPoints(params: ResolvedBufferTowerParams): BufferTowerIoPoint[] {
@@ -932,7 +954,9 @@ export function bufferTowerIoPoints(params: ResolvedBufferTowerParams): BufferTo
     // 与 turner/transfer 家族的「到位/原位」两个限位同一口径。
     { point: 'DI-TOWER-LIFT-UP-POS', area: 'input', purpose: '上行到位', comment: '输入 DI-TOWER-LIFT-UP-POS；升降台上行到位限位' },
     { point: 'DI-TOWER-LIFT-DOWN-POS', area: 'input', purpose: '下行到位', comment: '输入 DI-TOWER-LIFT-DOWN-POS；升降台下行到位（第 1 层）' },
-    { point: 'DI-TOWER-LIFT-LEVEL', area: 'input', purpose: '升降层位', comment: '输入 DI-TOWER-LIFT-LEVEL；升降层位检测（轴当前层，编码/多段）' },
+    { point: 'DI-TOWER-LIFT-LEVEL', area: 'input', purpose: '升降层位', comment: '输入 DI-TOWER-LIFT-LEVEL；升降层位检测（轴当前层，BOOL 到位）' },
+    // 层目标址：绝对值读数（1..层数），INT；「去第 N 层」的条件比较就挂在这个点上。
+    { point: 'DI-TOWER-LIFT-POSITION', area: 'input', type: 'INT', purpose: '升降位置值', comment: '输入 DI-TOWER-LIFT-POSITION（INT）；升降台当前层绝对值读数 1..层数' },
     // 板走输送机：层内输送正/反转 + 输送完成判据（板到位光电）
     { point: 'DO-TOWER-TRANSFER-IN', area: 'output', purpose: '层内进板', comment: '输出 DO-TOWER-TRANSFER-IN；层内输送正转（进板）' },
     { point: 'DO-TOWER-TRANSFER-OUT', area: 'output', purpose: '层内出板', comment: '输出 DO-TOWER-TRANSFER-OUT；层内输送反转（出板）' },

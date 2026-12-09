@@ -103,7 +103,23 @@ function translateCondition(
 ): ConditionTranslation {
   const references: string[] = [];
   const unresolved: string[] = [];
-  const normalized = text
+  // 带连字符的完整点位名（如 DI-TOWER-LIFT-POSITION）不在 IDENTIFIER_TOKEN 的字符集里，
+  // 会被拆成 DI / TOWER / ... 并报「未解析」。先把已知符号整词替换成 DB 引用，再走分词。
+  let prepared = text;
+  for (const [key, variable] of [...symbols.entries()].sort((a, b) => b[0].length - a[0].length)) {
+    // symbols 的键是 normalizePointKey 之后的（S:<大写点位>）；取回原始点位名做整词匹配。
+    if (!key.startsWith('S:')) continue;
+    const name = key.slice(2);
+    if (!name.includes('-')) continue;
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`, 'gi');
+    if (!pattern.test(prepared)) continue;
+    // 只替换成变量名：后面统一的分词会把它翻成一次 "DB_IO".<变量>（提前加前缀会变成双层引用）。
+    prepared = prepared.replace(pattern, variable);
+    references.push(name);
+  }
+
+  const normalized = prepared
     .trim()
     .replace(/&&/g, ' AND ')
     .replace(/\|\|/g, ' OR ')
