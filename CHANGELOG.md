@@ -74,6 +74,9 @@
 - 失败回执的 message 可能在 `error` 对象里，e2e 只读顶层 → 真实原因被打成 `失败：undefined`。
 - `desktop/test/plcgen/fixtures/*.st` 未纳入 `.gitattributes` 的 `eol=lf`，Windows 检出成 CRLF
   后「旧机型 11 个文件逐字节不变」误红。
+- 内核子进程与身份探针在 Windows 上崩在中文输出：Python 默认 cp1252 控制台编码，
+  `print` 中文直接 `UnicodeEncodeError` 退出。给内核 spawn 和测试探针都加
+  `PYTHONUTF8=1` / `PYTHONIOENCODING=utf-8`（Linux/macOS 默认 UTF-8，看不出来）。
 - `pv-buffer-regenerate.test.mjs` 里 7 条依赖 POSIX 语义（`/tmp` 路径、软链、进程组、
   `/proc`）的用例在 Windows 上会挂住整轮测试，改为显式跳过并写清原因。
 

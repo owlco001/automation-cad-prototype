@@ -797,7 +797,9 @@ export class ParametricManager {
         detached: process.platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
-        env: this.options.env ?? process.env
+        // 内核脚本会往 stdout/stderr 打中文；Windows 上 Python 默认 cp1252，
+        // 不打这两个变量会在 print 时 UnicodeEncodeError 直接退出（Windows runner 上真实踩过）
+        env: { ...(this.options.env ?? process.env), PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
       });
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? '未知错误';

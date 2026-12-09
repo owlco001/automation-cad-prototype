@@ -111,6 +111,9 @@ function identityRequestErrors(cases) {
   const run = spawnSync(PYTHON, ['-c', PURE_PROBE, APP], {
     input: JSON.stringify(cases),
     encoding: 'utf8',
+    // Windows 上 Python 默认走 cp1252 控制台编码，探针里回显中文会 UnicodeEncodeError；
+    // 这条只在 Windows runner 上炸，Linux/macOS 默认 UTF-8 看不出来。
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
     timeout: 60_000
   });
   assert.equal(run.status, 0, run.stderr);
@@ -138,6 +141,7 @@ function identityLabels(cases) {
   const run = spawnSync(PYTHON, ['-c', LABELS_PROBE, APP], {
     input: JSON.stringify(cases),
     encoding: 'utf8',
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
     timeout: 60_000
   });
   assert.equal(run.status, 0, run.stderr);
