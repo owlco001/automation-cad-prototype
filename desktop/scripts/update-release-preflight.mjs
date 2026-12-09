@@ -20,7 +20,7 @@ export function classifyUpdateRelease(tagName, appVersion) {
   throw new Error('只允许 stable vX.Y.Z 或 beta vX.Y.Z-beta.N 发行；不支持其他预发布通道。');
 }
 
-export function validateUpdateReleasePreflight({ tagName, appVersion, certificate, certificatePassword, buildConfig }) {
+export function validateUpdateReleasePreflight({ tagName, appVersion, certificate, certificatePassword, buildConfig, allowUnsigned = false }) {
   const release = classifyUpdateRelease(tagName, appVersion);
   const publish = buildConfig?.publish;
   if (buildConfig?.win?.verifyUpdateCodeSignature !== true) {
@@ -40,9 +40,15 @@ export function validateUpdateReleasePreflight({ tagName, appVersion, certificat
   if (typeof certificate !== 'string' || !certificate.trim()) missing.push('CSC_LINK');
   if (typeof certificatePassword !== 'string' || !certificatePassword.trim()) missing.push('CSC_KEY_PASSWORD');
   if (missing.length) {
-    throw new Error(`发行阻断：缺少 Authenticode 签名凭据 ${missing.join(', ')}；不得生成或发布生产更新。`);
+    // 默认硬阻断：未签名的正式版会被 SmartScreen 报「未知发布者」，比不出版本更糟。
+    // 预览通道显式 opt-in（ALLOW_UNSIGNED_PREVIEW=1）才放行，且回执里标成 signed=false / preview=true，
+    // 由工作流把 Release 打成 prerelease，不当生产更新分发。
+    if (!allowUnsigned) {
+      throw new Error(`发行阻断：缺少 Authenticode 签名凭据 ${missing.join(', ')}；不得生成或发布生产更新。`);
+    }
+    return { ...release, signed: false, preview: true, missingCredentials: missing };
   }
-  return release;
+  return { ...release, signed: true, preview: false, missingCredentials: [] };
 }
 
 function hasNonEmptyPublisherName(configText) {
@@ -190,10 +196,20 @@ async function main() {
       appVersion,
       certificate: process.env.CSC_LINK,
       certificatePassword: process.env.CSC_KEY_PASSWORD,
-      buildConfig: packageConfig.build
+      buildConfig: packageConfig.build,
+      allowUnsigned: process.env.ALLOW_UNSIGNED_PREVIEW === '1'
     });
-    writeGithubOutputs({ channel: release.channel, publish_channel: release.publishChannel, prerelease: String(release.prerelease) });
-    console.log(`UPDATE_RELEASE_PREFLIGHT_OK channel=${release.channel} version=${appVersion}`);
+    writeGithubOutputs({
+      channel: release.channel,
+      publish_channel: release.publishChannel,
+      prerelease: String(release.prerelease),
+      signed: String(release.signed),
+      preview: String(release.preview)
+    });
+    if (!release.signed) {
+      console.warn(`UPDATE_RELEASE_UNSIGNED_PREVIEW 缺少 ${release.missingCredentials.join(', ')}：本次出未签名预览包，Release 标记为 prerelease，不可当生产更新分发。`);
+    }
+    console.log(`UPDATE_RELEASE_PREFLIGHT_OK channel=${release.channel} version=${appVersion} signed=${release.signed} preview=${release.preview}`);
     return;
   }
   if (args.includes('--artifacts')) {

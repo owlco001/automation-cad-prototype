@@ -49,7 +49,37 @@ test('tag 生产发行缺少证书或密码时安全阻断', () => {
   }), /发行阻断.*CSC_LINK, CSC_KEY_PASSWORD/);
   assert.deepEqual(validateUpdateReleasePreflight({
     tagName: 'v1.2.3', appVersion: '1.2.3', certificate: 'provided-by-secret', certificatePassword: 'provided-by-secret', buildConfig: VALID_BUILD_CONFIG
-  }), { channel: 'stable', publishChannel: 'latest', prerelease: false });
+  }), { channel: 'stable', publishChannel: 'latest', prerelease: false, signed: true, preview: false, missingCredentials: [] });
+});
+
+test('未签名预览：显式 opt-in 才放行，且回执必须自证 signed=false / preview=true', () => {
+  const unsigned = validateUpdateReleasePreflight({
+    tagName: 'v1.2.3', appVersion: '1.2.3', certificate: '', certificatePassword: '', buildConfig: VALID_BUILD_CONFIG,
+    allowUnsigned: true
+  });
+  assert.equal(unsigned.signed, false);
+  assert.equal(unsigned.preview, true);
+  assert.deepEqual(unsigned.missingCredentials, ['CSC_LINK', 'CSC_KEY_PASSWORD']);
+  // 通道口径不变：预览包不改 channel，由工作流按 signed=false 打成 prerelease
+  assert.equal(unsigned.publishChannel, 'latest');
+
+  // 只缺密码也要如实列出缺哪个
+  const halfSigned = validateUpdateReleasePreflight({
+    tagName: 'v1.2.3', appVersion: '1.2.3', certificate: 'provided', certificatePassword: '', buildConfig: VALID_BUILD_CONFIG,
+    allowUnsigned: true
+  });
+  assert.deepEqual(halfSigned.missingCredentials, ['CSC_KEY_PASSWORD']);
+
+  // opt-in 只放开签名缺失，其它发行闸门照样硬阻断
+  assert.throws(() => validateUpdateReleasePreflight({
+    tagName: 'v1.2.3', appVersion: '1.2.3', certificate: '', certificatePassword: '',
+    buildConfig: { ...VALID_BUILD_CONFIG, win: { verifyUpdateCodeSignature: false } },
+    allowUnsigned: true
+  }), /verifyUpdateCodeSignature/);
+  assert.throws(() => validateUpdateReleasePreflight({
+    tagName: 'v1.2.3', appVersion: '9.9.9', certificate: '', certificatePassword: '', buildConfig: VALID_BUILD_CONFIG,
+    allowUnsigned: true
+  }), /版本 .* 不一致/);
 });
 
 test('tag 生产发行配置必须启用签名校验/差分包且固定在预期 GitHub source', () => {

@@ -170,9 +170,13 @@ jobs:
             throw "tag $($env:GITHUB_REF_NAME) 指向的提交不在 main 上（compare status=$($cmp.status)）：请从 main 的提交打 tag"
           }
 
+      # ALLOW_UNSIGNED_PREVIEW=1：没有证书时不再硬红，而是出未签名预览包并把 Release 标成 prerelease。
+      # 想恢复「没签名就不许发」的严格门禁，把这个环境变量删掉即可。
       - name: 发行签名与渠道前置检查
         id: release-preflight
         if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ALLOW_UNSIGNED_PREVIEW: '1'
         run: node scripts/update-release-preflight.mjs --preflight
 
       - name: 类型检查与构建
@@ -189,6 +193,7 @@ jobs:
         shell: pwsh
         env:
           UPDATE_PUBLISH_CHANNEL: ${{ steps.release-preflight.outputs.publish_channel }}
+          RELEASE_SIGNED: ${{ steps.release-preflight.outputs.signed }}
           QT_DIST: ${{ github.workspace }}/qt-dist
         run: |
           if (-not $env:QT_DIST) { throw 'QT_DIST 为空：vendor-qt 无从取 Qt' }
@@ -199,7 +204,12 @@ jobs:
           $builderArgs = @('--publish', 'never')
           if ($env:UPDATE_PUBLISH_CHANNEL) {
             $builderArgs += "-c.publish.channel=$env:UPDATE_PUBLISH_CHANNEL"
+          }
+          # forceCodeSigning 只在真有证书时打开：未签名预览包不能因为「要求签名」而打包失败
+          if ($env:RELEASE_SIGNED -eq 'true') {
             $builderArgs += '-c.win.forceCodeSigning=true'
+          } else {
+            Write-Host 'RELEASE_SIGNED!=true：本次为未签名预览包'
           }
           npm run dist:win -- @builderArgs
           if ($LASTEXITCODE -ne 0) { throw "npm run dist:win 失败（exit $LASTEXITCODE）" }
@@ -438,6 +448,7 @@ jobs:
             desktop/release/*.yml
             desktop/release/AutomationCAD-Portable-*.zip
           draft: false
-          prerelease: ${{ steps.release-preflight.outputs.prerelease == 'true' }}
+          # beta 通道本来就是 prerelease；未签名预览也必须标 prerelease，否则会被自动更新当成正式版
+          prerelease: ${{ steps.release-preflight.outputs.prerelease == 'true' || steps.release-preflight.outputs.signed != 'true' }}
           token: ${{ secrets.GITHUB_TOKEN }}
           generate_release_notes: false
