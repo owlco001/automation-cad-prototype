@@ -126,7 +126,7 @@ function artifactNameFromUrl(url) {
   return name;
 }
 
-export function verifyUpdateReleaseArtifacts({ releaseDir, channel, expectedVersion }) {
+export function verifyUpdateReleaseArtifacts({ releaseDir, channel, expectedVersion, allowUnsigned = false }) {
   if (channel !== 'stable' && channel !== 'beta') throw new Error('更新渠道只能是 stable 或 beta。');
   if (!existsSync(releaseDir)) throw new Error(`缺少构建产物目录：${releaseDir}`);
   const names = readdirSync(releaseDir);
@@ -174,9 +174,23 @@ export function verifyUpdateReleaseArtifacts({ releaseDir, channel, expectedVers
     throw new Error('安装包更新源不是预期的 HTTPS GitHub Releases 配置。');
   }
   if (!hasNonEmptyPublisherName(embeddedConfig)) {
-    throw new Error('安装包 app-update.yml 没有有效 publisherName；为避免绕过 Authenticode 校验，阻止发布。');
+    // publisherName 只在签名时才会被 electron-builder 写进 app-update.yml；
+    // 未签名预览包里它必然为空。这里不能简单放过（那就是绕过 Authenticode 校验），
+    // 只能由调用方显式声明「本次是未签名预览」才降级，并在回执里写清楚。
+    if (!allowUnsigned) {
+      throw new Error('安装包 app-update.yml 没有有效 publisherName；为避免绕过 Authenticode 校验，阻止发布。');
+    }
+    console.warn('UPDATE_RELEASE_UNSIGNED_PREVIEW app-update.yml 缺少 publisherName：本次未签名预览包，跳过该断言。');
   }
-  return { installer: installers[0], metadata: metadataName, blockmap: true, publisherName: true, version: metadataVersion, sha512: true, size: true };
+  return {
+    installer: installers[0],
+    metadata: metadataName,
+    blockmap: true,
+    publisherName: hasNonEmptyPublisherName(embeddedConfig),
+    version: metadataVersion,
+    sha512: true,
+    size: true
+  };
 }
 
 function writeGithubOutputs(values) {
@@ -217,8 +231,12 @@ async function main() {
     const dirIndex = args.indexOf('--dir');
     const channel = channelIndex >= 0 ? args[channelIndex + 1] : undefined;
     const releaseDir = resolve(dirIndex >= 0 ? args[dirIndex + 1] || './release' : './release');
-    const result = verifyUpdateReleaseArtifacts({ releaseDir, channel, expectedVersion: appVersion });
-    console.log(`UPDATE_RELEASE_ARTIFACTS_OK channel=${channel} version=${result.version} metadata=${result.metadata} blockmap=1 publisher=1 sha512=1`);
+    const allowUnsigned = args.includes('--allow-unsigned') || process.env.RELEASE_SIGNED === 'false';
+    const result = verifyUpdateReleaseArtifacts({ releaseDir, channel, expectedVersion: appVersion, allowUnsigned });
+    console.log(
+      `UPDATE_RELEASE_ARTIFACTS_OK channel=${channel} version=${result.version} metadata=${result.metadata} ` +
+      `blockmap=1 publisher=${result.publisherName ? 1 : 0} sha512=1`
+    );
     return;
   }
   throw new Error('用法：node scripts/update-release-preflight.mjs --preflight | --artifacts --channel <stable|beta> [--dir <release-dir>]');

@@ -371,10 +371,13 @@ jobs:
 
       - name: 校验生产更新产物
         if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          RELEASE_SIGNED: ${{ steps.release-preflight.outputs.signed }}
         run: node scripts/update-release-preflight.mjs --artifacts --channel ${{ steps.release-preflight.outputs.channel }}
 
+      # 未签名预览包没有签名可验，这一步按 signed 开关跳过；签名发布时照旧必须 Valid
       - name: 验证 NSIS 安装器 Authenticode 签名
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && steps.release-preflight.outputs.signed == 'true'
         shell: pwsh
         run: |
           $installer = Get-ChildItem release\AutomationCAD-Setup-*.exe | Select-Object -First 1

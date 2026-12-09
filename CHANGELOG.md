@@ -74,6 +74,10 @@
 - 失败回执的 message 可能在 `error` 对象里，e2e 只读顶层 → 真实原因被打成 `失败：undefined`。
 - `desktop/test/plcgen/fixtures/*.st` 未纳入 `.gitattributes` 的 `eol=lf`，Windows 检出成 CRLF
   后「旧机型 11 个文件逐字节不变」误红。
+- 未签名预览包的产物校验：`app-update.yml` 里的 `publisherName` 只有签名时才写，
+  未签名包必然为空。产物校验改为「显式声明未签名预览（`--allow-unsigned` /
+  `RELEASE_SIGNED=false`）才降级、且回执如实写 `publisher=0`」，Authenticode 验签步骤按
+  signed 开关跳过；其余断言（SHA-512 / blockmap / 版本 / 引用 / 大小）一条都不降级。
 - 内核子进程与身份探针在 Windows 上崩在中文输出：Python 默认 cp1252 控制台编码，
   `print` 中文直接 `UnicodeEncodeError` 退出。给内核 spawn 和测试探针都加
   `PYTHONUTF8=1` / `PYTHONIOENCODING=utf-8`（Linux/macOS 默认 UTF-8，看不出来）。

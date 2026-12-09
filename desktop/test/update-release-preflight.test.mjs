@@ -32,8 +32,11 @@ function makeReleaseFixture(t, channel = 'stable') {
   return root;
 }
 
-function verifyFixture(root, channel = 'stable', expectedVersion = channel === 'beta' ? '1.2.3-beta.1' : '1.2.3') {
-  return verifyUpdateReleaseArtifacts({ releaseDir: root, channel, expectedVersion });
+function verifyFixture(root, channel = 'stable', third = {}) {
+  // 第三个参数历史上是 expectedVersion 字符串，新增的开关用对象传，两种都要认
+  const options = typeof third === 'string' ? { expectedVersion: third } : third;
+  const expectedVersion = options.expectedVersion ?? (channel === 'beta' ? '1.2.3-beta.1' : '1.2.3');
+  return verifyUpdateReleaseArtifacts({ releaseDir: root, channel, expectedVersion, ...options });
 }
 
 test('发行 tag 只映射 stable 正式版与 beta 预发布版', () => {
@@ -118,6 +121,18 @@ test('release artifacts 缺签名身份、SHA-512、清单或 blockmap 时拒绝
   const noPublisher = makeReleaseFixture(t);
   writeFileSync(join(noPublisher, 'win-unpacked', 'resources', 'app-update.yml'), 'provider: github\nowner: owlco001\nrepo: automation-cad-prototype\npublisherName: []\n');
   assert.throws(() => verifyFixture(noPublisher), /publisherName/);
+
+  // 未签名预览才允许缺 publisherName：回执要如实写 false，不能假装占过
+  const preview = verifyFixture(noPublisher, 'stable', { allowUnsigned: true });
+  assert.equal(preview.publisherName, false);
+  assert.equal(preview.blockmap, true);
+  assert.equal(preview.sha512, true);
+
+  // 即使允许未签名，别的产物断言也不降级：缺 SHA-512 仍然拒
+  const previewNoHash = makeReleaseFixture(t);
+  writeFileSync(join(previewNoHash, 'win-unpacked', 'resources', 'app-update.yml'), 'publisherName: []\n');
+  writeFileSync(join(previewNoHash, 'latest.yml'), 'version: 1.2.3\nfiles:\n  - url: AutomationCAD-Setup-1.2.3.exe\n    size: 14\n');
+  assert.throws(() => verifyFixture(previewNoHash, 'stable', { allowUnsigned: true }), /SHA-512/);
 
   const noHash = makeReleaseFixture(t);
   writeFileSync(join(noHash, 'latest.yml'), 'version: 1.2.3\nfiles:\n  - url: AutomationCAD-Setup-1.2.3.exe\n    size: 14\n');
