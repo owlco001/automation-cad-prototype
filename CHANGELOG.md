@@ -4,6 +4,13 @@
 
 ## [未发布]
 
+（暂无）
+
+## [0.6.6] - 2026-12-09
+
+自 v0.6.5 起 70 个提交：移载机型按新构型重做（Y 向短带式、不转板）、参数化导出全面 fail-closed、
+缓冲塔与通道诊断落地，并把 Windows 真机 e2e 与未签名预览发版通道打通。
+
 ### Changed · 顶升移载改成 Y 向短带式（3 条 X 窄带 + 4 段 Y 短带 + 接料输送机，机台 6000 → 3000）
 
 - **构型**：X 向只 3 条窄带（1200 带宽 → 单条 100、节距 400、带缝 300，按「节距 = 带宽/3、单条带 = 节距/4」算，不写死）；两个带缝里各放 2 段短 Y 向传送带（共 4 段，宽 100）。上一版的「6 条窄带 + 带缝里的辊道 + 推板 + 无杆气缸」整套机构撤掉
@@ -51,11 +58,8 @@
 - `desktop/test/machine/nl-transfer-scenario.test.mjs`：用真 `AgentSession` + 真 `AgentTools` + 真 `CommandBus`（组合与 `electron/ipc.ts` 的 `agentExecutor` 相同）跑四条句子，断言末态（移载工位 / transfer-lift Z / transfer-push +Y / 两个 DO / 两个 DI / 无 turner-* / 800 mm 拒建含 1080 算式）
 - `scripts/eval-tasks.mjs` 新增 `t13-transfer-unit`（12 → 13 例）：parts=110、PLC 预检 blocked=0、io-map 四个握手信号、rest/lift/push 三态 confirmedHits=0
 
-## [0.6.6] - 2026-10-29
 
-自 v0.6.5 起 66 个提交，这一版主要收 Windows 真机可验证性。
-
-### Added
+### Added · 发版通道与 Windows 真机可验证性
 
 - `machine:e2e` 在 Windows 真机跑通：真实 Electron 窗口 + 真实 DOM 点击，14 步里 13 步通过、
   2 条记 blocked（移载机型 PLC 预检按设计 fail-closed）。移载整机 106 件全部加载、
@@ -65,7 +69,7 @@
 - 未签名预览模式：`ALLOW_UNSIGNED_PREVIEW=1` 时缺证书不再硬红，回执自证
   `signed=false / preview=true`，Release 标 prerelease；其余发行闸门照旧硬阻断。
 
-### Fixed
+### Fixed · Windows 真机与发版通道的实测缺陷
 
 - `scripts/electron-run.mjs` 在 Windows 直接崩：`process.getuid()` 不存在却被裸调，
   Electron 起不来、e2e 只报「等待 CDP 端点超时」。
@@ -84,10 +88,38 @@
 - `pv-buffer-regenerate.test.mjs` 里 7 条依赖 POSIX 语义（`/tmp` 路径、软链、进程组、
   `/proc`）的用例在 Windows 上会挂住整轮测试，改为显式跳过并写清原因。
 
+### Added · 缓冲塔（buffer tower）整机能力
+
+- 纯数据模型先行：事件步控制、故障闩锁与恢复调和、IO 草案校验；再到几何构建器（fail-loud 配置、槽位由几何推导、塔升降轴并入整机），最后把 design/config 打通到整机装配与项目持久化
+- 统一 180 mm 层距下限（`07d81fc`）；裸 `{bufferTower}` config 也能落盘——`projects.save` 的 config 字段与 design 一并保存（`f745c6b`）
+- 进料与故障闩锁互斥：闩锁中拒收来料，静态守卫扫描全部同步子进程 API（`411f21d`）
+- 槽位不再靠样本表预填：由几何件推导（`0cb7e1a`）
+
+### Added · 参数化导出 fail-closed 与 STEP 身份
+
+- **0 字节不再 200**：制造 STEP/STL、逐件 STL、identity STEP 一律要求文件存在且 `size>0`，失败走既有 `400` 且响应无 `files`（R14，`spike/build123d/app.py:276-301` 的 `_require_export`）
+- 逐件 STEP 身份覆盖 + 遮挡豁免只认声明宿主（R12）；失败导出清理残留目录并保留 source id（`6eb5726` / `afe65a9` / `b9f377a`）
+- 几何件解析统一并 fail-closed；支撑证据非法时拒建（`f81b697` / `b85fab5`）
+- 空几何判据仍只覆盖 `size<=0` 与文件不存在——`size>0` 不蕴含几何有效（R15 待做）
+
+### Added · 通道与面板诊断（M1）
+
+- panel 支撑与升降通道诊断接入 `run_interference_check`，规则校验 fail-closed（`e592581` / `1df0d05`）
+- `sweep` 证据不再被截断：口径钉死为 **405 = 270 确认 + 135 待复核**（15 层 × 每层 27 次命中）；判据一字未改，`sweep` 仍 fail、`feasible=false`
+- sidecar doctor：孤儿内核回收（`16a48cc`）；启动相位测量与启动失败分类进 UI（`ba8020d` / `9faa2a6` / `e1d1138`）
+
+### Perf
+
+- 测试 CLI harness 记忆化：全量墙钟约 135 s → 62.5 s（`faf2665`）
+- 桌面包体压缩、运动包络检查加速（`a2fc5c8`）
+
+
 ### 已知
 
 - 安装包未签名（缺 Authenticode 证书），预览包会被 SmartScreen 报「未知发布者」。
-- Windows 上仍有 7 条测试失败，均为环境差异（4 条软链、3 条解释器选择），Linux 全绿。
+- Windows 全量测试的 7 条历史失败已随 `46e5c59` 处理：golden 行尾按 `.gitattributes` 的 `eol=lf` 判、POSIX 专属用例（`/tmp`、软链、进程组、`/proc`）显式跳过并写明理由；CI `windows-build` 在 `1eb707f` 为绿。
+- `sweep` / `structure.accepted` / `feasible` 仍未转绿：通道与结构不是本版交付，别把 CI 绿当机型可行。
+
 
 ## [0.6.5] - 2026-11-04
 
