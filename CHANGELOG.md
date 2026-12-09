@@ -51,6 +51,37 @@
 - `desktop/test/machine/nl-transfer-scenario.test.mjs`：用真 `AgentSession` + 真 `AgentTools` + 真 `CommandBus`（组合与 `electron/ipc.ts` 的 `agentExecutor` 相同）跑四条句子，断言末态（移载工位 / transfer-lift Z / transfer-push +Y / 两个 DO / 两个 DI / 无 turner-* / 800 mm 拒建含 1080 算式）
 - `scripts/eval-tasks.mjs` 新增 `t13-transfer-unit`（12 → 13 例）：parts=110、PLC 预检 blocked=0、io-map 四个握手信号、rest/lift/push 三态 confirmedHits=0
 
+## [0.6.6] - 2026-10-29
+
+自 v0.6.5 起 66 个提交，这一版主要收 Windows 真机可验证性。
+
+### Added
+
+- `machine:e2e` 在 Windows 真机跑通：真实 Electron 窗口 + 真实 DOM 点击，14 步里 13 步通过、
+  2 条记 blocked（移载机型 PLC 预检按设计 fail-closed）。移载整机 106 件全部加载、
+  3288 三角面、3000×2460×1036 mm、场景完整性 106/106，材质像素校验通过。
+- 发版通道：推 `v*` tag 自动打包 + 渠道前置检查 + 产物校验 + Release 上传；
+  同一个 tag 只跑一条（`concurrency` 按 ref 分组，重推取消旧的）。
+- 未签名预览模式：`ALLOW_UNSIGNED_PREVIEW=1` 时缺证书不再硬红，回执自证
+  `signed=false / preview=true`，Release 标 prerelease；其余发行闸门照旧硬阻断。
+
+### Fixed
+
+- `scripts/electron-run.mjs` 在 Windows 直接崩：`process.getuid()` 不存在却被裸调，
+  Electron 起不来、e2e 只报「等待 CDP 端点超时」。
+- `machine-e2e.mjs` 的桩不认 `--token=<值>`（parametric.ts 用等号形式传），token 恒空 →
+  `/build` 一律 401 → 工具回「建模内核授权失败」。
+- 失败回执的 message 可能在 `error` 对象里，e2e 只读顶层 → 真实原因被打成 `失败：undefined`。
+- `desktop/test/plcgen/fixtures/*.st` 未纳入 `.gitattributes` 的 `eol=lf`，Windows 检出成 CRLF
+  后「旧机型 11 个文件逐字节不变」误红。
+- `pv-buffer-regenerate.test.mjs` 里 7 条依赖 POSIX 语义（`/tmp` 路径、软链、进程组、
+  `/proc`）的用例在 Windows 上会挂住整轮测试，改为显式跳过并写清原因。
+
+### 已知
+
+- 安装包未签名（缺 Authenticode 证书），预览包会被 SmartScreen 报「未知发布者」。
+- Windows 上仍有 7 条测试失败，均为环境差异（4 条软链、3 条解释器选择），Linux 全绿。
+
 ## [0.6.5] - 2026-11-04
 
 ### Added · 机型库远程目录与下载（用户自选加载/下载）
