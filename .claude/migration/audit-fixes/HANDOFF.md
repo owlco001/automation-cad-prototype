@@ -132,3 +132,10 @@
 - 渲染层：应用成功后播报「联动可用（N 轴 / N 步 · 点位 bound/total[ · N 个未接入 PLC]）」或「联动不可用：<缺口>」；`withGeometry=false` 时不显示（不假装跑过）。
 - 证据：`SMOKE_MACHINE_LINKAGE_CONTRACT_OK axes=6 steps=6 points=6/6`；新增 2 例命令级测试（PASS 摘要 / withGeometry=false 无字段）；全量套件 **4014 / 4011 pass / 3 skip / 0 fail**；`build:ext` 通过；冒烟 `SMOKE_OK`、`remaining=[]`。
 - 仍未解决（不变）：塔台面升降通道、板随动语义、塔只有升降两步骤序、输送线轴→点位仅同名 id。
+
+## Latest: R20 用户口径落地（板走输送机 / 绝对值层位 / 通道规格）— 2026-12-09
+- 口径写进几何 assumption 与 `LINKAGE-CONTRACT.md`：板由输送线/层内辊搬运（升降轴不带动板）；`DI-TOWER-LIFT-LEVEL` 按绝对值读层，但 PLC 字点位未建模 → 层目标址暂不能生成步序（欠账明示）。
+- 新增 `liftChannelSpec()`：开口 = 台面轮廓 + 两侧各 20 mm；16 层实测台面 320×1080 → 开口 360×1120，挡路 60 件 / 15 层（第 2–16 层），并与运动包络命中共 60 处交叉校验一致。
+- 结构改动（断开托板/托条）**未做**：会改 146 件件数、BOM 行数与 `verify-step-tower` 常量/文档基线，留作单独一片；本轮只把规格与缺口变成可验收数据。
+- 事故与修正：误覆盖 `test/machine/buffer-tower-channel.test.mjs`（既有 23 例），已恢复；新用例独立为 `buffer-tower-lift-channel-spec.test.mjs`。
+- 证据：全量 **4018 / 4015 pass / 3 skip / 0 fail**；`build:ext` 通过；冒烟 `SMOKE_MACHINE_LINKAGE_ACTIVE_OK`、`SMOKE_MACHINE_LINKAGE_CONTRACT_OK axes=6 steps=6 points=6/6`、`SMOKE_OK`、`remaining=[]`。

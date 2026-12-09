@@ -213,3 +213,21 @@ slices:
     contracts: [应用机型后结果带 linkage 合同摘要；合同不合格不阻断落盘但必须显示；withGeometry=false 不返回]
     verification_commands: [node --test test/agent/apply-machine-geometry.test.mjs, npm test, npm run build:ext, xvfb-run -a node scripts/electron-run.mjs --headless-smoke]
     notes: 冒烟 SMOKE_MACHINE_LINKAGE_CONTRACT_OK axes=6 steps=6 points=6/6。
+  - id: tower-lift-channel-spec
+    type: implementation
+    status: done
+    owner: lead
+    touched_paths: [desktop/src/machine/buffer-tower-assembly.ts, desktop/src/machine/machine-geometry.ts, desktop/test/machine/buffer-tower-lift-channel-spec.test.mjs, docs/desktop/LINKAGE-CONTRACT.md]
+    contracts: [通道开口从台面轮廓派生并逐件列挡路件；规格与运动包络命中数一致；结构与基线变更留待单独切片]
+    verification_commands: [node --test test/machine/buffer-tower-lift-channel-spec.test.mjs test/machine/buffer-tower-channel.test.mjs, npm test, npm run build:ext]
+    notes: 16 层开口 360×1120、挡路 60 件/15 层；8 层 28 件/7 层；未做结构断开。
+  - id: tower-channel-structure
+    type: implementation
+    status: proposed
+    owner: lead
+    touched_paths: [desktop/src/machine/buffer-tower-assembly.ts, desktop/scripts/verify-step-tower.mjs, docs/desktop/*.md]
+    contracts: [托板/托条在开口处断开后，sweep 命中数下降且 BOM/STEP 基线同步更新]
+    deletion_targets: [整块托板 + 整根托条跨过台面通道]
+    verification_commands: [node --test test/machine/buffer-tower-channel.test.mjs test/machine/buffer-tower-lift-channel-spec.test.mjs, node scripts/verify-step-tower.mjs --levels 16, npm test, npm run build:ext]
+    risks: [件数 146 → 约 206，BOM 行数/质量/STEP 基线、verify-step-tower 常量、截图与文档数值全部要同步]
+    notes: 需先确认托板断开的支撑方式与新增件号命名；本轮只出规格未动结构。

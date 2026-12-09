@@ -26,3 +26,8 @@
    (d) 结果：塔 PLC 可生成——2 步（上行/下行）、11 文件、每步有方向化到位等待、程序↔3D 对账 0 缺口；验收脚本新增 `--plc`，塔与工位夹具均 `plc=generated`。
    (e) 仍未解决的塔问题（不得夸大）：台面升降通道 60 处运动包络命中（机构缺口）、工件板不随台面移动、塔只有「升降往返」两脚步序——**没有板进出/层间转移的工艺步序**，也没有层数目标址（`DI-TOWER-LIFT-LEVEL` 只当层位反馈，未做多段标定）。
 12. R19（2026-12-09）：「联动合同」进产品路径。`apply_machine_design` 在生成几何后顺手跑 `validateLinkageGeometry` + `buildLinkageDocument(8 帧)`，把结论作为 `linkage` 字段随结果返回（ok/axes/steps/pointsBound/pointsTotal/pointsMissing/warnings 或 errors+issues）；渲染层在应用成功后直接播报「联动可用/不可用」及点位数。合同不合格**不阻断**应用与落盘（几何/点位缺口是设计问题，不是写盘失败），但必须显示。`withGeometry=false` 时不返回该字段（不假装跑过合同）。Electron 冒烟新增 `SMOKE_MACHINE_LINKAGE_CONTRACT_OK` 断言。
+13. R20（2026-12-09）：用户口径落地。
+   (a) **板走输送机**：工件板由「第 1 层进出料输送线 + 层内传动辊」搬运，升降台只承载台面、不带动板。`tower-lift.partIds` 因此不含工件板（维持既有 carried=null），并把这条写成几何 assumption 与合同文档的明文口径；「取板/放板」步序需要台面自带输送段（几何改动）才能建模，未做。
+   (b) **层位用绝对值**：`DI-TOWER-LIFT-LEVEL` 按绝对值读层；当前 PLC 变量表只支持 BOOL，字（WORD/INT）点位尚未建模，所以它仍以 BOOL 点进表，层目标址（去第 N 层）不能据此生成步序——这是明确的欠账，不假装已支持。
+   (c) **台面升降通道由我方定**：先出**规格**再动结构。`liftChannelSpec()` 从台面轮廓派生开口（16 层：台面 320×1080 → 开口 360×1120，两侧各 20 mm），逐件列出挡路件（60 件 / 15 层，第 2–16 层），并与运动包络命中数交叉校验（规格 60 = sweep 60）。断开托板/托条会改件数（146 起）与 BOM/STEP 基线（`verify-step-tower` 常量、文档数值、Cargo 截图），属单独一片，本轮不做，避免用半截改动弄红基线。
+   (d) 事故记录：本轮曾误用 write 覆盖既有 `test/machine/buffer-tower-channel.test.mjs`（原有 23 例通道证据断言），已 `git checkout` 恢复，新用例改放 `buffer-tower-lift-channel-spec.test.mjs`；恢复后全量 4018 例、0 失败。

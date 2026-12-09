@@ -50,6 +50,7 @@ import {
   bufferTowerInboundParams,
   bufferTowerParamsFromConfig,
   buildBufferTowerParts,
+  liftChannelSpec,
   isBufferTowerConfig,
   type ResolvedBufferTowerParams
 } from './buffer-tower-assembly.ts';
@@ -1238,6 +1239,7 @@ function towerGeometry(
   const panelInParts = geometryParts.some((part) => part === panelPart);
   const panel = towerWorkpiecePlaceholder(panelPart, panelInParts);
   assertTowerAboveGround(parts, params);
+  const channel = liftChannelSpec(parts, params);
   return {
     ...base,
     parts: geometryParts,
@@ -1264,9 +1266,15 @@ function towerGeometry(
         + `台面建模在 beltHeight + 层距/2 = ${params.inbound.beltHeightMm + params.layerPitchMm / 2} mm（层间中间位，`
         + `不是层平面）：按行程平移后终点比顶层平面 ${params.topLayerZMm} 高 ${params.inbound.beltHeightMm + params.layerPitchMm / 2 + params.liftTravelMm - params.topLayerZMm} mm。`
         + '行程来自几何标注（config.actuators 为空），不是工程师给的伺服 travelMm。',
-      '静态概念几何：未做结构强度/挠度/屈曲校核、未做防坠与抱闸；导柱/链条/台面是机构示意，不是伺服装配。'
-        + 'lift/sweep 动态干涉已接（塔轴可被 resolveLiftAxis 认出来），但**台面没有升降通道**：'
-        + '层托板是整块板、台面在托板投影内，sweep 逐层扫掠会把 lift-platform × tray-* 报为命中 —— 这是真实的机构缺口，不是误报，也不是已解决',
+      '静态概念几何：未做结构强度/挠度/屈曲校核、未做防坠与抱闸；导柱/链条/台面是机构示意，不是伺服装配。',
+      channel.blockingPartIds.length > 0
+        ? `台面升降通道**未建**：台面 ${channel.platformLengthMm}×${channel.platformWidthMm} mm，需要 ${channel.openingLengthMm}×${channel.openingWidthMm} mm 开口`
+          + `（两侧各 ${channel.clearanceMm} mm 间隙）；当前 ${channel.blockingPartIds.length} 件层内零件在台面投影内`
+          + `（${channel.blockedLevels.length} 层：第 ${channel.blockedLevels[0]}–${channel.blockedLevels[channel.blockedLevels.length - 1]} 层），`
+          + 'sweep 逐层命中是真实机构缺口，不是误报。把托板/托条在开口处断开属结构改动（会改件数、BOM 与 STEP 基线），需单独一片'
+        : `台面升降通道已满足：台面 ${channel.platformLengthMm}×${channel.platformWidthMm} mm 投影内没有层内零件`,
+      '板走输送机（口径）：板由层内输送辊道与底层输送线搬运，升降台只承载台面、不带动板；因此 `tower-lift` 的 partIds 不含工件板',
+      '层位反馈为绝对值（口径）：`DI-TOWER-LIFT-LEVEL` 按绝对值读层；PLC 侧字（WORD/INT）点位尚未建模，当前仍作 BOOL 点进点位表',
       '层数 ≠ 可服务储位数：第 1 层是进出料输送线，单塔 16 层只有 15 个可用储位',
       ...base.assumptions
     ],

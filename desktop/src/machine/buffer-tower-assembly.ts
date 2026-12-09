@@ -34,6 +34,7 @@
  */
 
 import { buildConveyorParts, type ConveyorPart } from './conveyor-assembly.ts';
+import { parsePartLocalBox } from './feature-box.ts';
 
 /** 单塔物理层数上限：超过这个数（>64 层 @180 = 11.5 m）已经不是本机构，别用参数硬顶。 */
 export const MAX_BUFFER_TOWER_LEVELS = 64;
@@ -740,6 +741,75 @@ export function bufferTowerSlots(params: ResolvedBufferTowerParams, parts: reado
     trayCount: trayCounts.size,
     sensorCount: sensorCounts.size,
     layerTrace: expectedLevels.map((level) => `第 ${level} 层：托板 1/托条 2/挡停 1/光电 1/辊 ${rollerCounts.get(level) ?? 0}`)
+  };
+}
+
+/**
+ * 升降通道规格：台面要穿过每一层，而层托板/托条/辊筒当前都在台面投影内。
+ *
+ * AABB 判据看不见「板中间开孔」，所以要么真的把托板/托条在台面投影处**断开成两段**，
+ * 要么只能接受 sweep 命中。这里先把「要开多大、被谁挡住」算成可核对的数据：
+ * - 开口 = 台面轮廓 + 两侧各 20 mm 安全间隙；
+ * - 挡路件 = 与台面在 X/Y 投影相交的层内零件（托板/托条/辊筒/挡停/层光电）。
+ * 结构改动（断开托板与托条）会改件数与 BOM/STEP 基线，属于单独一片，本函数只出规格与缺口。
+ */
+export interface LiftChannelSpec {
+  platformLengthMm: number;
+  platformWidthMm: number;
+  openingLengthMm: number;
+  openingWidthMm: number;
+  clearanceMm: number;
+  /** 与台面投影相交、需要在通道处让开的零件 id（稳定排序）。 */
+  blockingPartIds: string[];
+  /** 被挡住的层数（按阻挡件里的层号去重）。 */
+  blockedLevels: number[];
+}
+
+export function liftChannelSpec(parts: readonly ConveyorPart[], params: ResolvedBufferTowerParams): LiftChannelSpec {
+  const clearanceMm = 20;
+  const platform = parts.find((part) => part.id === 'lift-platform');
+  if (!platform) {
+    throw new Error('缓存塔缺少 lift-platform：无法计算升降通道规格');
+  }
+  const parse = parsePartLocalBox(platform.features);
+  if (parse.kind === 'invalid') {
+    throw new Error(`lift-platform 几何量不出（${parse.fault}）：${parse.detail}`);
+  }
+  const platformLengthMm = Math.round(parse.max[0] - parse.min[0]);
+  const platformWidthMm = Math.round(parse.max[1] - parse.min[1]);
+  const px = platform.transform.x;
+  const py = platform.transform.y;
+  const halfL = platformLengthMm / 2;
+  const halfW = platformWidthMm / 2;
+
+  const blocking = new Set<string>();
+  const levels = new Set<number>();
+  for (const part of parts) {
+    if (part.id === 'lift-platform' || part.id.startsWith('lift-')) continue;
+    // 只看层内零件：托板/托条/辊筒/挡停/层光电
+    const match = part.id.match(/^(tray|stop|layer-sensor)/);
+    if (!match) continue;
+    const box = parsePartLocalBox(part.features);
+    if (box.kind === 'invalid') continue;
+    const minX = part.transform.x + box.min[0];
+    const maxX = part.transform.x + box.max[0];
+    const minY = part.transform.y + box.min[1];
+    const maxY = part.transform.y + box.max[1];
+    const overlaps = maxX > px - halfL && minX < px + halfL && maxY > py - halfW && minY < py + halfW;
+    if (!overlaps) continue;
+    blocking.add(part.id);
+    const level = Number(part.id.match(/-(\d+)/)?.[1] ?? 0);
+    if (Number.isSafeInteger(level) && level >= 2) levels.add(level);
+  }
+
+  return {
+    platformLengthMm,
+    platformWidthMm,
+    openingLengthMm: platformLengthMm + clearanceMm * 2,
+    openingWidthMm: platformWidthMm + clearanceMm * 2,
+    clearanceMm,
+    blockingPartIds: [...blocking].sort(),
+    blockedLevels: [...levels].sort((a, b) => a - b)
   };
 }
 
