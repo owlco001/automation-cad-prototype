@@ -231,3 +231,15 @@ slices:
     verification_commands: [node --test test/machine/buffer-tower-channel.test.mjs test/machine/buffer-tower-lift-channel-spec.test.mjs, node scripts/verify-step-tower.mjs --levels 16, npm test, npm run build:ext]
     risks: [件数 146 → 约 206，BOM 行数/质量/STEP 基线、verify-step-tower 常量、截图与文档数值全部要同步]
     notes: 需先确认托板断开的支撑方式与新增件号命名；本轮只出规格未动结构。
+  - id: tower-channel-migration
+    type: implementation
+    status: proposed
+    owner: lead
+    dependencies: [tower-lift-channel-spec]
+    touched_paths: [desktop/src/machine/buffer-tower-assembly.ts, desktop/scripts/verify-step-tower.mjs, desktop/scripts/pv-buffer-regenerate.mjs, desktop/test/machine/buffer-tower-assembly.test.mjs, desktop/test/machine/buffer-tower-channel.test.mjs, desktop/test/machine/buffer-tower-model.test.mjs, desktop/test/machine/buffer-tower-plc.test.mjs, desktop/test/machine/buffer-tower-lift-channel-spec.test.mjs, desktop/test/machine/geometry-export.test.mjs, desktop/test/parametric/verify-step-tower.test.mjs, desktop/test/machine/linkage-document.test.mjs, docs/desktop/*.md]
+    deletion_targets: [整块托板 + 整根托条跨过台面通道]
+    temp_artifacts: [.claude/migration/audit-fixes/patches/tower-channel-split.patch]
+    contracts: [默认开启通道后：挡路件 0、sweep 0、件数 191/111、货位 16/8 不变；对照用例证明未断开时仍会报命中]
+    verification_commands: [git apply .claude/migration/audit-fixes/patches/tower-channel-split.patch, node --test test/machine/buffer-tower-*.test.mjs test/machine/geometry-export.test.mjs test/parametric/verify-step-tower.test.mjs, npm test, npm run build:ext, xvfb-run -a node scripts/electron-run.mjs --headless-smoke]
+    risks: [真内核实体数/合并比例/包络基线需 CI 迭代, pv-buffer-regenerate 自带一份 SLOT_FAMILIES 需同步, 文档与截图数值需同步]
+    notes: 已实测改后 191/111 件、命中 0；40 处断言待迁移，按文件分批。
