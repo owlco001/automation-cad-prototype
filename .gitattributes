@@ -12,3 +12,8 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 *.sh text eol=lf
+
+# PLC 生成器的 golden 文件：按字节比对，必须始终 LF。
+# 之前只覆盖了 .json/.md/.ts 等扩展名，.st 漏在外面，Windows 检出成 CRLF 后
+# 「旧机型 11 个文件逐字节不变」直接红。
+desktop/test/plcgen/fixtures/** text eol=lf

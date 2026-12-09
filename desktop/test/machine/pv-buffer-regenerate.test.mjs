@@ -44,6 +44,11 @@ import {
   verifyProjectDir
 } from '../../scripts/pv-buffer-regenerate.mjs';
 
+/** Windows 上语义不同：/tmp 绝对路径、软链权限、进程组 / SIGKILL / SIGINT 都没有 POSIX 对等物 */
+const POSIX_ONLY = process.platform === 'win32'
+  ? '仅 POSIX：依赖 /tmp 绝对路径、软链、进程组与信号语义（Windows 无对等物）'
+  : false;
+
 const here = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = resolve(here, '..', '..');
 const scriptPath = join(desktopRoot, 'scripts', 'pv-buffer-regenerate.mjs');
@@ -187,7 +192,7 @@ test('受保护路径：整段比较（含祖先方向），绝不做子串匹�
   assert.equal(isProtectedUserData('/root/.hermes/cache/scratch/pv-buffer-regen-abc'), false);
 });
 
-test('启动命令把 userData 与端口放进环境变量（否则会写真实 userData、抢 9229）', () => {
+test('启动命令把 userData 与端口放进环境变量（否则会写真实 userData、抢 9229）', { skip: POSIX_ONLY }, () => {
   const spec = buildLaunchSpec({ port: 43711, userData: '/tmp/some-user-data' });
   assert.equal(spec.command, 'xvfb-run');
   assert.ok(spec.args.includes('--machine-e2e-host'));
@@ -782,7 +787,7 @@ test('检查条数只增不减：复刻主流程四个断言组，61 → 64（�
   }
 });
 
-test('--report 只能新建在本轮运行目录内：外部路径 / 已存在文件 / 软链都拒绝', () => {
+test('--report 只能新建在本轮运行目录内：外部路径 / 已存在文件 / 软链都拒绝', { skip: POSIX_ONLY }, () => {
   const { base, scratch } = makeScratch();
   try {
     mkdirSync(scratch, { recursive: true });
@@ -843,7 +848,7 @@ test('--dry-run：每次运行目录与报告都唯一，报告里写明储位�
   }
 });
 
-test('userData 负例：受保护目录 / 既有目录 / 软链 / scratch 根 / 根外路径 全部退 2', () => {
+test('userData 负例：受保护目录 / 既有目录 / 软链 / scratch 根 / 根外路径 全部退 2', { skip: POSIX_ONLY }, () => {
   const { base, scratch } = makeScratch();
   try {
     mkdirSync(scratch, { recursive: true });
@@ -887,7 +892,7 @@ test('--report 负例：外部路径 / 受保护目录 退 2，不写任何文�
   }
 });
 
-test('ownership：只认进程组 / 祖先链 / 精确命令行 token，子串与受保护实例都不命中', () => {
+test('ownership：只认进程组 / 祖先链 / 精确命令行 token，子串与受保护实例都不命中', { skip: POSIX_ONLY }, () => {
   const root = mkdtempSync(join(tmpdir(), 'pv-regen-proc-'));
   const userData = join(root, 'pv-buffer-regen-abc', 'userdata');
   const proc = (pid, { ppid = 1, pgid = pid, starttime = 500, argv = [] } = {}) => {
@@ -940,7 +945,7 @@ test('ownership：只认进程组 / 祖先链 / 精确命令行 token，子串�
   }
 });
 
-test('真实进程组清理：SIGTERM 打不到时按证据补 SIGKILL，孙进程也不留', async () => {
+test('真实进程组清理：SIGTERM 打不到时按证据补 SIGKILL，孙进程也不留', { skip: POSIX_ONLY }, async () => {
   const { base, scratch } = makeScratch();
   const marker = `pv-regen-kill-${process.pid}`;
   let child = null;
@@ -974,7 +979,7 @@ test('真实进程组清理：SIGTERM 打不到时按证据补 SIGKILL，孙进�
   }
 });
 
-test('回归 N4：清理 API 参数形状错误一律抛错（fail-closed），不许"报告干净"', async () => {
+test('回归 N4：清理 API 参数形状错误一律抛错（fail-closed），不许"报告干净"', { skip: POSIX_ONLY }, async () => {
   // 形状闸门：非字符串 / 空串 / 相对路径都不许进清理路径
   assert.equal(assertCleanupUserData('/tmp/some/userdata'), '/tmp/some/userdata');
   for (const bad of [undefined, null, '', '   ', 'relative/dir', './x', { dir: '/tmp/x' }, 42, ['/tmp/x']]) {
@@ -998,7 +1003,7 @@ test('回归 N4：清理 API 参数形状错误一律抛错（fail-closed），�
   assert.deepEqual(findOwnedLeftovers('/tmp/automationcad-pv-buffer-live'), []);
 });
 
-test('信号中断：SIGINT 后 supervisor 清理整组并退出 130，标记进程零残留', async () => {
+test('信号中断：SIGINT 后 supervisor 清理整组并退出 130，标记进程零残留', { skip: POSIX_ONLY }, async () => {
   const { base, scratch } = makeScratch();
   const marker = `pv-regen-signal-${process.pid}`;
   const driverPath = join(base, 'driver.mjs');
