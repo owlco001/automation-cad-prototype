@@ -931,7 +931,12 @@ export function bufferTowerIoPoints(params: ResolvedBufferTowerParams): BufferTo
     // 与 turner/transfer 家族的「到位/原位」两个限位同一口径。
     { point: 'DI-TOWER-LIFT-UP-POS', area: 'input', purpose: '上行到位', comment: '输入 DI-TOWER-LIFT-UP-POS；升降台上行到位限位' },
     { point: 'DI-TOWER-LIFT-DOWN-POS', area: 'input', purpose: '下行到位', comment: '输入 DI-TOWER-LIFT-DOWN-POS；升降台下行到位（第 1 层）' },
-    { point: 'DI-TOWER-LIFT-LEVEL', area: 'input', purpose: '升降层位', comment: '输入 DI-TOWER-LIFT-LEVEL；升降层位检测（轴当前层，编码/多段）' }
+    { point: 'DI-TOWER-LIFT-LEVEL', area: 'input', purpose: '升降层位', comment: '输入 DI-TOWER-LIFT-LEVEL；升降层位检测（轴当前层，编码/多段）' },
+    // 板走输送机：层内输送正/反转 + 输送完成判据（板到位光电）
+    { point: 'DO-TOWER-TRANSFER-IN', area: 'output', purpose: '层内进板', comment: '输出 DO-TOWER-TRANSFER-IN；层内输送正转（进板）' },
+    { point: 'DO-TOWER-TRANSFER-OUT', area: 'output', purpose: '层内出板', comment: '输出 DO-TOWER-TRANSFER-OUT；层内输送反转（出板）' },
+    { point: 'DI-TOWER-TRANSFER-IN-DONE', area: 'input', purpose: '进板到位', comment: '输入 DI-TOWER-TRANSFER-IN-DONE；板已到层内工位' },
+    { point: 'DI-TOWER-TRANSFER-OUT-DONE', area: 'input', purpose: '出板到位', comment: '输入 DI-TOWER-TRANSFER-OUT-DONE；板已离开塔体' }
   ];
   for (let level = 1; level <= levels; level += 1) {
     points.push({

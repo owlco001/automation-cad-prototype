@@ -15,6 +15,7 @@ import { buildTags } from '../../src/plcgen/tags.ts';
 import { buildSequenceFromLinkage } from '../../src/plcgen/linkage-program.ts';
 import { convertLinkagePerStation } from '../../src/plcgen/per-station.ts';
 import { planPlcGaps, repairPlcConfig } from '../../src/plcgen/machine-gaps.ts';
+import { generateProject } from '../../src/plcgen/generate.ts';
 
 function towerDesign(levels = 16) {
   return buildBufferTowerDesign({
@@ -41,9 +42,9 @@ test('塔设计声明升降台与方向化限位（塔不再「没有执行机�
 test('预检/变量表/点位表看到同一批塔点位（不许「变量表有、预检说不存在」）', () => {
   const { config } = towerDesign(16);
   const io = buildMachineIoMap(config);
-  assert.equal(io.rows.length, 21, '2 输出 + 2 限位 + 层位 + 16 层光电');
+  assert.equal(io.rows.length, 25, '升降 2 出 + 限位 2 入 + 层位 + 16 层光电 + 层内输送 2 出 2 入');
   const tags = buildTags(config);
-  assert.equal(tags.rows.length, 21);
+  assert.equal(tags.rows.length, 25);
   const points = tags.rows.map((row) => row.comment);
   assert.ok(tags.rows.every((row) => /^[IQ]\d+\.\d+$/.test(row.address)), '每行都必须分到地址');
   assert.ok(points.some((text) => text.includes('DO-TOWER-LIFT-UP')), '变量表必须含升降上行');
@@ -78,6 +79,22 @@ test('塔的 PLC 程序能生成：2 步 / 11 文件 / 等待齐全 / 对账 0 �
   assert.equal(station.ok, true);
   assert.equal(conversion.audit?.ok, true, '3D 联动 ↔ PLC 对账必须通过');
   assert.deepEqual(conversion.audit?.gaps, []);
+});
+
+test('板走输送机的工艺链：进板 → 上行 → 出板 → 下行，4 步各自带到位等待', () => {
+  const { config } = towerDesign(16);
+  const plan = planPlcGaps(config);
+  const repaired = repairPlcConfig(config, plan).config;
+  const generated = generateProject({ config: repaired });
+  assert.equal(generated.ok, true, JSON.stringify((generated.errors ?? []).map((error) => error.code)));
+  assert.equal(generated.files.length, 11);
+  const mapping = JSON.parse(generated.files.find((file) => file.path === 'mapping.json').content);
+  assert.deepEqual(mapping.sequence.map((step) => [step.name, step.sets, step.waits]), [
+    ['第 1 层进板', ['DO-TOWER-TRANSFER-IN'], ['DI-TOWER-TRANSFER-IN-DONE']],
+    ['上行到目标层', ['DO-TOWER-LIFT-UP'], ['DI-TOWER-LIFT-UP-POS']],
+    ['目标层出板', ['DO-TOWER-TRANSFER-OUT'], ['DI-TOWER-TRANSFER-OUT-DONE']],
+    ['下行回第 1 层', ['DO-TOWER-LIFT-DOWN'], ['DI-TOWER-LIFT-DOWN-POS']]
+  ]);
 });
 
 test('8 层塔同样成立（不把 16 层口径写死）', () => {

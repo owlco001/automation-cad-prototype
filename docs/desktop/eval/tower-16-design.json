@@ -9,6 +9,15 @@
     ],
     "actuators": [
       {
+        "id": "tower-transfer",
+        "name": "层内输送",
+        "kind": "cylinder",
+        "station": "进出料",
+        "extendPoint": "DO-TOWER-TRANSFER-IN",
+        "retractPoint": "DO-TOWER-TRANSFER-OUT",
+        "durationMs": 2000
+      },
+      {
         "id": "tower-lift",
         "name": "升降台",
         "kind": "cylinder",
@@ -39,6 +48,20 @@
         "point": "DI-TOWER-LIFT-LEVEL",
         "part": "tower-lift",
         "station": "进出料"
+      },
+      {
+        "id": "tower-transfer-in-done",
+        "point": "DI-TOWER-TRANSFER-IN-DONE",
+        "part": "tower-transfer",
+        "station": "进出料",
+        "direction": "extend"
+      },
+      {
+        "id": "tower-transfer-out-done",
+        "point": "DI-TOWER-TRANSFER-OUT-DONE",
+        "part": "tower-transfer",
+        "station": "进出料",
+        "direction": "retract"
       }
     ],
     "bufferTower": {
@@ -63,6 +86,48 @@
         "material": "AL6063",
         "sectionMm": 40
       }
-    }
+    },
+    "sequence": [
+      {
+        "id": "S1",
+        "name": "第 1 层进板",
+        "action": "extend",
+        "point": "DO-TOWER-TRANSFER-IN",
+        "waitPoints": [
+          "DI-TOWER-TRANSFER-IN-DONE"
+        ],
+        "timeoutMs": 5000
+      },
+      {
+        "id": "S2",
+        "name": "上行到目标层",
+        "action": "extend",
+        "point": "DO-TOWER-LIFT-UP",
+        "waitPoints": [
+          "DI-TOWER-LIFT-UP-POS"
+        ],
+        "timeoutMs": 27000
+      },
+      {
+        "id": "S3",
+        "name": "目标层出板",
+        "action": "retract",
+        "point": "DO-TOWER-TRANSFER-OUT",
+        "waitPoints": [
+          "DI-TOWER-TRANSFER-OUT-DONE"
+        ],
+        "timeoutMs": 5000
+      },
+      {
+        "id": "S4",
+        "name": "下行回第 1 层",
+        "action": "retract",
+        "point": "DO-TOWER-LIFT-DOWN",
+        "waitPoints": [
+          "DI-TOWER-LIFT-DOWN-POS"
+        ],
+        "timeoutMs": 27000
+      }
+    ]
   }
 }

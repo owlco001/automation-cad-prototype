@@ -26,6 +26,7 @@ import { describeLinkageErrors, validateLinkageGeometry } from '../src/machine/l
 import { buildLinkage } from '../src/machine/linkage.ts';
 import { convertLinkagePerStation } from '../src/plcgen/per-station.ts';
 import { planPlcGaps, repairPlcConfig } from '../src/plcgen/machine-gaps.ts';
+import { generateProject } from '../src/plcgen/generate.ts';
 
 const args = process.argv.slice(2);
 const designPaths = [];
@@ -141,11 +142,28 @@ for (const path of designPaths) {
     try {
       const plan = planPlcGaps(config);
       const repair = repairPlcConfig(config, plan);
-      const conversion = convertLinkagePerStation(buildLinkage(geometry), repair.config, { namePrefix: 'audit' });
-      const stationWait = (conversion.stationAudits ?? []).reduce((sum, entry) => sum + (entry.pointsWithWait ?? 0), 0);
-      plcText = ` plc=${conversion.generated ? 'generated' : 'blocked'} plcSteps=${conversion.sequenceSteps} plcFiles=${conversion.files} plcWaits=${stationWait}`;
-      if (!conversion.generated && strict) {
-        const reason = (conversion.generateErrors ?? []).map((error) => error.code).join(',') || 'PL_NOT_GENERATED';
+      // 程序口径优先：config 有显式 sequence 时（缓存塔的进板/上行/出板/下行）以生成的程序为准；
+      // 没有时回落到联动推导（逐工位转换），两条路径都要求 generated。
+      // 只有 config 显式给了 sequence 才以程序为准（缓存塔的工艺链）；
+      // 否则程序的「自动序列」和联动时间线不是同一口径，仍按联动逐工位转换报告。
+      const hasExplicitSequence = Array.isArray(config.sequence) && config.sequence.length > 0;
+      const program = hasExplicitSequence ? generateProject({ config: repair.config }) : { ok: false, files: [], errors: [] };
+      let converted = null;
+      if (!program.ok) {
+        converted = convertLinkagePerStation(buildLinkage(geometry), repair.config, { namePrefix: 'audit' });
+      }
+      const mapping = program.ok
+        ? JSON.parse(program.files.find((file) => file.path === 'mapping.json').content)
+        : null;
+      const steps = mapping ? mapping.sequence.length : (converted?.sequenceSteps ?? 0);
+      const files = mapping ? program.files.length : (converted?.files ?? 0);
+      const waits = mapping
+        ? mapping.sequence.reduce((sum, step) => sum + ((step.waits ?? []).length), 0)
+        : (converted?.stationAudits ?? []).reduce((sum, entry) => sum + (entry.pointsWithWait ?? 0), 0);
+      const generatedOk = Boolean(mapping) || Boolean(converted?.generated);
+      plcText = ` plc=${generatedOk ? 'generated' : 'blocked'} plcSteps=${steps} plcFiles=${files} plcWaits=${waits}`;
+      if (!generatedOk && strict) {
+        const reason = (program.errors ?? converted?.generateErrors ?? []).map((error) => error.code).join(',') || 'PL_NOT_GENERATED';
         console.error(`LINKAGE_DESIGN_ISSUE file=${path} code=PLC_NOT_GENERATED message=${reason}`);
         failed += 1;
         continue;

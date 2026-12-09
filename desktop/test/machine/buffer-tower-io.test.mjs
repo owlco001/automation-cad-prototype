@@ -22,9 +22,9 @@ function tower(levels) {
   }).config;
 }
 
-test('16 层塔：2 路升降输出 + 2 路限位 + 层位 + 16 路层光电，地址连续且不重复', () => {
+test('16 层塔：升降 2 出 + 限位 2 入 + 层位 + 层光电 16 + 层内输送 2 出 2 入，地址连续且不重复', () => {
   const io = buildMachineIoMap(tower(16));
-  assert.equal(io.rows.length, 21, '2 输出 + 上行/下行到位 2 + 层位 1 + 16 层光电');
+  assert.equal(io.rows.length, 25, '升降 2 出 + 限位 2 入 + 层位 1 + 层光电 16 + 层内输送 2 出 2 入');
 
   const byPoint = new Map(io.rows.map((row) => [row.point, row]));
   for (const point of ['DO-TOWER-LIFT-UP', 'DO-TOWER-LIFT-DOWN']) {
@@ -38,6 +38,17 @@ test('16 层塔：2 路升降输出 + 2 路限位 + 层位 + 16 路层光电，�
   assert.ok(level, '升降层位必须进点位表');
   assert.equal(level.direction, '输入');
   assert.match(level.address, /^I\d+\.\d+$/);
+
+  for (const point of ['DO-TOWER-TRANSFER-IN', 'DO-TOWER-TRANSFER-OUT']) {
+    const row = byPoint.get(point);
+    assert.ok(row, `${point} 必须进点位表`);
+    assert.equal(row.direction, '输出');
+  }
+  for (const point of ['DI-TOWER-TRANSFER-IN-DONE', 'DI-TOWER-TRANSFER-OUT-DONE']) {
+    const row = byPoint.get(point);
+    assert.ok(row, `${point} 必须进点位表`);
+    assert.equal(row.direction, '输入');
+  }
 
   const layers = io.rows.filter((row) => /^DI-TOWER-LAYER-\d+$/.test(row.point));
   assert.equal(layers.length, 16);
@@ -54,12 +65,12 @@ test('16 层塔：2 路升降输出 + 2 路限位 + 层位 + 16 路层光电，�
   assert.equal(inputAddrs[0], 'I0.0');
   assert.equal(inputAddrs[inputAddrs.length - 1], `I${Math.floor((inputAddrs.length - 1) / 8)}.${(inputAddrs.length - 1) % 8}`);
   const outputAddrs = io.rows.filter((row) => row.direction === '输出').map((row) => row.address);
-  assert.deepEqual(outputAddrs.slice().sort(), ['Q0.0', 'Q0.1']);
+  assert.deepEqual(outputAddrs.slice().sort(), ['Q0.0', 'Q0.1', 'Q0.2', 'Q0.3'], '升降 2 + 层内输送 2 共 4 路输出');
 });
 
 test('8 层塔：行数随层数变化，不把 16 层口径写死', () => {
   const io = buildMachineIoMap(tower(8));
-  assert.equal(io.rows.length, 13);
+  assert.equal(io.rows.length, 17);
   assert.equal(io.rows.filter((row) => /^DI-TOWER-LAYER-\d+$/.test(row.point)).length, 8);
 });
 

@@ -510,6 +510,16 @@ export function buildBufferTowerDesign(config: MachineBufferTowerConfig): Record
       name: `缓存塔 ${config.levels} 层`,
       stations: ['进出料'],
       actuators: [
+        // 层内输送：正转进板 / 反转出板（双线圈；没有直线行程，travelMm 用默认值占位）
+        {
+          id: 'tower-transfer',
+          name: '层内输送',
+          kind: 'cylinder',
+          station: '进出料',
+          extendPoint: 'DO-TOWER-TRANSFER-IN',
+          retractPoint: 'DO-TOWER-TRANSFER-OUT',
+          durationMs: 2000
+        },
         {
           id: 'tower-lift',
           name: '升降台',
@@ -526,9 +536,21 @@ export function buildBufferTowerDesign(config: MachineBufferTowerConfig): Record
         { id: 'tower-lift-up-pos', point: 'DI-TOWER-LIFT-UP-POS', part: 'tower-lift', station: '进出料', direction: 'extend' },
         { id: 'tower-lift-down-pos', point: 'DI-TOWER-LIFT-DOWN-POS', part: 'tower-lift', station: '进出料', direction: 'retract' },
         // 层位反馈没有方向语义，只做层号读值（不参与到位判定）。
-        { id: 'tower-lift-level', point: 'DI-TOWER-LIFT-LEVEL', part: 'tower-lift', station: '进出料' }
+        { id: 'tower-lift-level', point: 'DI-TOWER-LIFT-LEVEL', part: 'tower-lift', station: '进出料' },
+        // 板走输送机：层内输送两向 + 各自的完成判据（板到位光电）。
+        { id: 'tower-transfer-in-done', point: 'DI-TOWER-TRANSFER-IN-DONE', part: 'tower-transfer', station: '进出料', direction: 'extend' },
+        { id: 'tower-transfer-out-done', point: 'DI-TOWER-TRANSFER-OUT-DONE', part: 'tower-transfer', station: '进出料', direction: 'retract' }
       ],
-      bufferTower: config
+      bufferTower: config,
+      // 板走输送机的工艺链：进板 → 上行 → 出板 → 下行（每步都带到位等待）。
+      // 3D 联动只有升降轴（板由输送机搬运，不是随动件），所以这里是**程序侧序列**，
+      // 与联动时间线互补：联动证明动作形态，序列证明工艺步骤。
+      sequence: [
+        { id: 'S1', name: '第 1 层进板', action: 'extend', point: 'DO-TOWER-TRANSFER-IN', waitPoints: ['DI-TOWER-TRANSFER-IN-DONE'], timeoutMs: 5000 },
+        { id: 'S2', name: '上行到目标层', action: 'extend', point: 'DO-TOWER-LIFT-UP', waitPoints: ['DI-TOWER-LIFT-UP-POS'], timeoutMs: Math.max(1000, Math.round(((liftTravelMm ?? 2700) / 200) * 2000)) },
+        { id: 'S3', name: '目标层出板', action: 'retract', point: 'DO-TOWER-TRANSFER-OUT', waitPoints: ['DI-TOWER-TRANSFER-OUT-DONE'], timeoutMs: 5000 },
+        { id: 'S4', name: '下行回第 1 层', action: 'retract', point: 'DO-TOWER-LIFT-DOWN', waitPoints: ['DI-TOWER-LIFT-DOWN-POS'], timeoutMs: Math.max(1000, Math.round(((liftTravelMm ?? 2700) / 200) * 2000)) }
+      ]
     }
   };
 }

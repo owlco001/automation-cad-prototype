@@ -251,3 +251,11 @@ slices:
     contracts: [frame.channel=true 时通道断开（挡路 0、sweep 0、件数 191/111）；默认 false 保持 146/90]
     verification_commands: [node --test test/machine/buffer-tower-channel-mode.test.mjs test/machine/buffer-tower-assembly.test.mjs test/machine/buffer-tower-channel.test.mjs, npm test, npm run build:ext]
     notes: 默认翻转仍需提交 40 处基线迁移（tower-channel-migration）。
+  - id: tower-transfer-sequence
+    type: implementation
+    status: done
+    owner: lead
+    touched_paths: [desktop/src/machine/buffer-tower-assembly.ts, desktop/src/machine/model-builders.ts, desktop/test/machine/buffer-tower-io.test.mjs, desktop/test/machine/buffer-tower-plc.test.mjs, desktop/scripts/verify-linkage-design.mjs, docs/desktop/eval/tower-16-design.json, docs/desktop/eval/cell-3st-design.json]
+    contracts: [塔点位含层内输送 2 出 2 入；序列 4 步各带到位等待；--plc 仅对显式 sequence 报程序步数]
+    verification_commands: [node --test test/machine/buffer-tower-io.test.mjs test/machine/buffer-tower-plc.test.mjs, node scripts/verify-linkage-design.mjs --design ../docs/desktop/eval/tower-16-design.json --design ../docs/desktop/eval/cell-3st-design.json --strict --motion --plc, npm test, npm run build:ext]
+    notes: 实测 generated 11 文件 / 4 步 / 4 waits；台面输送段几何未做（会改件数基线）。

@@ -146,3 +146,10 @@
 - 默认模式零变化：146/90、挡路 60、sweep 60 —— 既有 BOM/STEP/截图/真内核基线不受影响。
 - 证据：新增 `test/machine/buffer-tower-channel-mode.test.mjs`（4 例：默认不变 / 通道模式 / 8 层 / 校验）；全量 **4022 / 4019 pass / 3 skip / 0 fail**。
 - 默认翻转仍待 `tower-channel-migration`（40 处断言 + 真内核基线 CI 迭代 + 文档数值）。
+
+## Latest: R23 板走输送机 → PLC 工艺链 — 2026-12-09
+- 点位 21→25：层内进板/出板输出 + 进板/出板完成输入；`tower-transfer` 双线圈执行机构 + 方向化完成传感器。
+- `buildBufferTowerDesign` 给出显式 `sequence`：进板 → 上行 → 出板 → 下行（4 步，每步带到位等待，timeout 按行程/200 mm·s⁻¹ ×2）。
+- 程序实测：`generateProject`（安全补齐后）成功，11 文件 / 4 步 / 4 waits；联动侧仍是升降 2 步（板非随动件），互补。
+- 验收 `--plc` 口径修正：显式 sequence 时报告程序步数（塔 4 步 / waits 4），否则按联动转换（工位 6 步 / waits 6）；两夹具 strict 均 PASS。
+- 证据：全量 **4023 / 4020 pass / 3 skip / 0 fail**；新增 4 步序列行为测试；`build:ext`、冒烟待本轮提交前复核。
