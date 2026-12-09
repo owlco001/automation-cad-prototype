@@ -59,3 +59,9 @@
    (c) 层目标址：`config.bufferTower.targetLevel`（1..levels，缺省顶层，越界/非整数直接 CONFIG_RANGE）；工艺链 S2 改名为「上行到第 N 层」并带 `condition: DI-TOWER-LIFT-POSITION >= N`；映射里该条件被解析成 `"DB_IO".<变量> >= N`，位置点 `steps=[2]`、`stepUsage=[condition]`。
    (d) 条件解析修了两处「连字符点位名」缺陷：预检分词会把它拆成 DI/TOWER/…（现在先整词剥离已知点位）；`translateCondition` 的标识符正则不含连字符（现在先把 symbols 里的原始点位名整词替换成变量名，再走原分词，避免双层 `"DB_IO"."DB_IO".`）。
    (e) 明确局限：ST/OB 生成器目前没有 INT 比较指令（`condition` 只进映射与说明，用于目标平台实现/现场标定）；`DI-TOWER-LIFT-LEVEL` 仍是 BOOL，绝对值编码方式未在硬件层标定；这些都写进 README/本决策，不得据此声称「层目标址已在 PLC 程序里闭环」。
+19. R26（2026-12-09）：**纠正 #18(e)** —— ST 其实已经渲染 INT 比较；本轮把仿真、映射类型与双线圈互斥补齐。
+   (a) 事实核对：`FC_AutoSequence.st` 的步转移直接输出 `IF "DB_IO".<到位> AND "DB_IO".<升降位置值> >= N THEN`，`DB_IO.st` 声明 `AT %IW0 : INT`。#18(e) 写的「ST 侧没有 INT 比较实现」是错的，按本条为准。
+   (b) 仿真器补 INT 条件：`simulate()` 新增 `analogs`（如 `{'DI-TOWER-LIFT-POSITION': 8}`），按扫描重写；条件求值器支持数值操作数与 `>= <= > < = <>`，INT 点位从 analogs 读数而不是当 BOOL 恒 false；`mapping.json` 解析保留 `point.type`（之前白名单把它丢了，才导致 INT 被当 BOOL）。
+   (c) 塔工艺链双线圈互斥：S1 置进板/复出板、S2 置上行/复下行、S3 置出板/复进板、S4 置下行/复上行。否则两个线圈同时为 1，仿真报 `SENSOR_CONFLICT`（这不是仿真苛刻，是程序本身会双线圈同时输出）。
+   (d) 证据：新增 `test/plcgen/simulate-int-condition.test.mjs`（4 例：无读数超时 / 读数=8 四步全过 / 7<8 仍超时 / 未映射模拟量报警）；全量 4033 / 4030 pass / 3 skip / 0 fail。
+   (e) 仍未做：INT 比较只保证「生成文本 + 仿真行为」，没有真实 ST 编译器/PLC 验证；层位绝对值编码与标定仍需硬件确认。

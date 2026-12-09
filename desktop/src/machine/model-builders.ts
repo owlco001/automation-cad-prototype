@@ -551,7 +551,8 @@ export function buildBufferTowerDesign(config: MachineBufferTowerConfig): Record
       // 3D 联动只有升降轴（板由输送机搬运，不是随动件），所以这里是**程序侧序列**，
       // 与联动时间线互补：联动证明动作形态，序列证明工艺步骤。
       sequence: [
-        { id: 'S1', name: '第 1 层进板', action: 'extend', point: 'DO-TOWER-TRANSFER-IN', waitPoints: ['DI-TOWER-TRANSFER-IN-DONE'], timeoutMs: 5000 },
+        // 双线圈必须互斥：置位本方向的同时复位反方向，否则两个线圈同时为 1（仿真会报 SENSOR_CONFLICT）。
+        { id: 'S1', name: '第 1 层进板', action: 'extend', point: 'DO-TOWER-TRANSFER-IN', resetPoints: ['DO-TOWER-TRANSFER-OUT'], waitPoints: ['DI-TOWER-TRANSFER-IN-DONE'], timeoutMs: 5000 },
         // 「去第 N 层」：N 取自 targetLevel（缺省顶层）。条件比较挂在 INT 层目标址上；
         // 上行到位限位仍作为顶位保护，平台侧的绝对值比较由目标平台实现（见 README 局限）。
         {
@@ -559,12 +560,13 @@ export function buildBufferTowerDesign(config: MachineBufferTowerConfig): Record
           name: `上行到第 ${targetLevel} 层`,
           action: 'extend',
           point: 'DO-TOWER-LIFT-UP',
+          resetPoints: ['DO-TOWER-LIFT-DOWN'],
           waitPoints: ['DI-TOWER-LIFT-UP-POS'],
           condition: `DI-TOWER-LIFT-POSITION >= ${targetLevel}`,
           timeoutMs: Math.max(1000, Math.round(((liftTravelMm ?? 2700) / 200) * 2000))
         },
-        { id: 'S3', name: '目标层出板', action: 'retract', point: 'DO-TOWER-TRANSFER-OUT', waitPoints: ['DI-TOWER-TRANSFER-OUT-DONE'], timeoutMs: 5000 },
-        { id: 'S4', name: '下行回第 1 层', action: 'retract', point: 'DO-TOWER-LIFT-DOWN', waitPoints: ['DI-TOWER-LIFT-DOWN-POS'], timeoutMs: Math.max(1000, Math.round(((liftTravelMm ?? 2700) / 200) * 2000)) }
+        { id: 'S3', name: '目标层出板', action: 'retract', point: 'DO-TOWER-TRANSFER-OUT', resetPoints: ['DO-TOWER-TRANSFER-IN'], waitPoints: ['DI-TOWER-TRANSFER-OUT-DONE'], timeoutMs: 5000 },
+        { id: 'S4', name: '下行回第 1 层', action: 'retract', point: 'DO-TOWER-LIFT-DOWN', resetPoints: ['DO-TOWER-LIFT-UP'], waitPoints: ['DI-TOWER-LIFT-DOWN-POS'], timeoutMs: Math.max(1000, Math.round(((liftTravelMm ?? 2700) / 200) * 2000)) }
       ]
     }
   };

@@ -171,3 +171,9 @@
 - 修两处连字符点位名解析缺陷（预检分词、translateCondition 双层前缀）。
 - 证据：新增 5 例 `buffer-tower-word-address.test.mjs`；全量 4029 / 4026 pass / 3 skip / 0 fail；`generateProject` 11 文件 4 步，DB 含 `AT %IW0 : INT;`。
 - 局限：ST 侧没有 INT 比较实现，condition 只进映射/说明；LEVEL 的绝对值编码未做硬件标定。
+
+## Latest: R26 ST/仿真层目标址收口 + 双线圈互斥 — 2026-12-09
+- 纠正：ST（FC_AutoSequence）本来就会渲染 `"DB_IO".<位置值> >= N`，DECISIONS #18(e) 的「ST 没有 INT 比较」是错的，已在 #19 更正。
+- 仿真器支持 INT：`simulate({analogs})` + 数值比较求值；`mapping.json` 保留 point.type（之前被白名单丢掉导致 INT 当 BOOL）。
+- 塔工艺链四步改成双线圈互斥（置本向/复反向），仿真不再报 SENSOR_CONFLICT。
+- 证据：新增 4 例 `simulate-int-condition.test.mjs`；全量 4033 / 4030 pass / 3 skip / 0 fail。

@@ -73,6 +73,11 @@ export interface SimulateOptions {
   inputs?: Record<string, boolean>;
   /** 启动信号；默认 true。false 等价于操作面板没按启动。 */
   start?: boolean;
+  /**
+   * 现场强制写的模拟量外部输入（INT 点位/变量 → 值），按扫描重写（held）。
+   * 用于验证层目标址条件：`{'DI-TOWER-LIFT-POSITION': 8}` 表示升降台当前在第 8 层。
+   */
+  analogs?: Record<string, number>;
 }
 
 export interface SimulateInput extends SimulateOptions {
@@ -87,6 +92,8 @@ interface MappingPoint {
   variable?: string;
   area?: 'input' | 'output';
   station?: string;
+  /** 变量类型：BOOL / INT（INT 点位参与数值比较）。 */
+  type?: string;
 }
 
 interface MappingStep {
@@ -162,7 +169,9 @@ function parseMapping(project: GeneratedProjectLike): MappingDocument {
       ...(typeof point.address === 'string' ? { address: point.address } : {}),
       ...(typeof point.variable === 'string' ? { variable: point.variable } : {}),
       ...(area ? { area } : {}),
-      ...(typeof point.station === 'string' ? { station: point.station } : {})
+      ...(typeof point.station === 'string' ? { station: point.station } : {}),
+      // 保留变量类型：INT 点位参与数值比较（丢了 type，仿真会把 INT 当 BOOL 恒 false）
+      ...(typeof point.type === 'string' ? { type: point.type } : {})
     };
   });
   const sequence = record.sequence.map((value, index): MappingStep => {
@@ -230,6 +239,10 @@ interface ConditionContext {
   states: Map<string, boolean>;
   pointIndex: Map<string, MappingPoint>;
   variableIndex: Map<string, string>;
+  /** INT 点位的当前数值（键与 states 同口径：normalizePointKey(point)）。 */
+  analogs: Map<string, number>;
+  /** 哪些键是 INT 点位：标识符解析到它们时读 analogs 而不是 BOOL 状态。 */
+  intKeys: Set<string>;
 }
 
 function lookupConditionKey(token: string, context: ConditionContext): string | undefined {
@@ -272,18 +285,67 @@ function evaluateCondition(expression: string | undefined, context: ConditionCon
     return token;
   };
 
-  const parsePrimary = (): boolean => {
-    const token = take();
+  type Operand = { kind: 'bool'; value: boolean } | { kind: 'num'; value: number };
+
+  const asNumber = (operand: Operand): number => (operand.kind === 'num' ? operand.value : (operand.value ? 1 : 0));
+  const asBool = (operand: Operand): boolean => (operand.kind === 'bool' ? operand.value : operand.value !== 0);
+  const relational = new Set(['>=', '<=', '>', '<', '=', '==', '<>', '!=']);
+
+  const parseOperand = (): Operand => {
+    const token = peek();
+    if (token === undefined) throw new Error('条件表达式不完整');
     if (token === '(') {
+      take();
       const value = parseOr();
       if (take() !== ')') throw new Error('条件表达式缺少右括号');
-      return value;
+      return { kind: 'bool', value };
     }
+    take();
     const upper = token.toUpperCase();
-    if (upper === 'TRUE') return true;
-    if (upper === 'FALSE') return false;
+    if (upper === 'TRUE') return { kind: 'bool', value: true };
+    if (upper === 'FALSE') return { kind: 'bool', value: false };
+    if (/^-?\d+(?:\.\d+)?$/.test(token)) return { kind: 'num', value: Number(token) };
     const key = lookupConditionKey(token, context);
-    return key ? context.states.get(key) === true : false;
+    if (key === undefined) return { kind: 'bool', value: false };
+    if (context.intKeys.has(key)) {
+      return { kind: 'num', value: context.analogs.get(key) ?? 0 };
+    }
+    return { kind: 'bool', value: context.states.get(key) === true };
+  };
+
+  const parseComparison = (): boolean => {
+    const left = parseOperand();
+    const op = peek();
+    if (op !== undefined && relational.has(op)) {
+      take();
+      const right = parseOperand();
+      if (left.kind === 'num' || right.kind === 'num') {
+        const a = asNumber(left);
+        const b = asNumber(right);
+        switch (op) {
+          case '>=': return a >= b;
+          case '<=': return a <= b;
+          case '>': return a > b;
+          case '<': return a < b;
+          case '=':
+          case '==': return a === b;
+          default: return a !== b;
+        }
+      }
+      const a = asBool(left);
+      const b = asBool(right);
+      switch (op) {
+        case '=':
+        case '==': return a === b;
+        case '<>':
+        case '!=': return a !== b;
+        case '>=': return a === b ? true : a;
+        case '<=': return a === b ? true : !a;
+        case '>': return a && !b;
+        default: return !a && b;
+      }
+    }
+    return asBool(left);
   };
 
   const parseUnary = (): boolean => {
@@ -291,7 +353,7 @@ function evaluateCondition(expression: string | undefined, context: ConditionCon
       take();
       return !parseUnary();
     }
-    return parsePrimary();
+    return parseComparison();
   };
 
   const parseAnd = (): boolean => {
@@ -425,7 +487,11 @@ export function simulate(
   const doorKeys = new Set(safety.safetyDoor.map((point) => normalizePointKey(point)));
   for (const key of [...estopKeys, ...doorKeys]) states.set(key, true);
 
-  const context: ConditionContext = { states, pointIndex, variableIndex };
+  const intKeys = new Set(mapping.points
+    .filter((point) => String(point.type ?? '').toUpperCase() === 'INT')
+    .map((point) => normalizePointKey(point.point)));
+  const analogs = new Map<string, number>();
+  const context: ConditionContext = { states, pointIndex, variableIndex, analogs, intKeys };
   const outputPoints = mapping.points.filter((point) => point.area === 'output');
   const outputKeys = outputPoints.map((point) => normalizePointKey(point.point));
   const initialOutputs = new Map<string, boolean>(outputKeys.map((key) => [key, false]));
@@ -459,8 +525,22 @@ export function simulate(
     }
     heldInputs.push({ key, value, token });
   }
+  const heldAnalogs: Array<{ key: string; value: number }> = [];
+  for (const [token, value] of Object.entries(options.analogs ?? {})) {
+    const key = keyOfToken(token);
+    if (!key) {
+      addAlarm(`ANALOG_UNRESOLVED:强制模拟量 ${token} 不在 IO 表里`);
+      continue;
+    }
+    if (!Number.isFinite(value)) {
+      addAlarm(`ANALOG_INVALID:强制模拟量 ${token} 不是有限数`);
+      continue;
+    }
+    heldAnalogs.push({ key, value });
+  }
   const applyHeldInputs = (): void => {
     for (const input of heldInputs) states.set(input.key, input.value);
+    for (const analog of heldAnalogs) analogs.set(analog.key, analog.value);
   };
   applyHeldInputs();
 
