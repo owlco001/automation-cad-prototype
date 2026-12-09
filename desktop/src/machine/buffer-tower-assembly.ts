@@ -120,6 +120,11 @@ export interface BufferTowerFrame {
    * 显式给出时**只能大于等于反算值**——给 40 建 3.84 m 的塔是出图不是出机器。
    */
   columnSectionMm?: number;
+  /**
+   * 升降通道：`true` 时层托板/托条在台面投影处断开（台面移到塔中心），
+   * 台面才能真正升到第 2 层以上。默认 false —— 既有机型/BOM/STEP 基线保持 146/90。
+   */
+  channel?: boolean;
 }
 
 /**
@@ -236,6 +241,12 @@ function ceil5(value: number): number {
  * `config.bufferTower.kind`，于是「只给 design、不给 process」会静默落到 29 件输送线
  * 且回执 `ok:true`。判定只许有一份，两边都调这里。
  */
+/**
+ * 升降通道开口（X 向）：= 台面长 320 + 两侧各 20 mm 间隙。
+ * 层托板/托条必须在这个宽度上断开，否则台面升不到第 2 层以上（见 liftChannelSpec）。
+ */
+export const LIFT_CHANNEL_GAP_MM = 360;
+
 export function isBufferTowerConfig(value: unknown): value is MachineBufferTowerConfig {
   return isRecord(value) && value.kind === 'tower';
 }
@@ -285,6 +296,12 @@ export function normalizeBufferTowerConfig(raw: unknown): MachineBufferTowerConf
     ? 40
     : requireDimension(frameRaw, 'sectionMm', 'config.bufferTower.frame.sectionMm', BUFFER_TOWER_SECTION_LIMITS.sectionMm);
   const frame: BufferTowerFrame = { material, sectionMm };
+  if (frameRaw.channel !== undefined) {
+    if (typeof frameRaw.channel !== 'boolean') {
+      fail('CONFIG_SHAPE', `config.bufferTower.frame.channel 必须是布尔值（收到 ${JSON.stringify(frameRaw.channel)}）`);
+    }
+    if (frameRaw.channel) frame.channel = true;
+  }
   if (frameRaw.columnSectionMm !== undefined) {
     frame.columnSectionMm = requireDimension(
       frameRaw,
@@ -478,26 +495,60 @@ export function buildBufferTowerParts(params: ResolvedBufferTowerParams): Convey
   // 3) 逐层储位：第 2 层起（第 1 层就是底层输送线）
   for (let level = 2; level <= params.levels; level += 1) {
     const layerZ = params.inbound.beltHeightMm + (level - 1) * params.layerPitchMm;
-    // 托条：两根沿 X，托住托板两侧长边
-    for (const [label, sign] of [['left', -1], ['right', 1]] as const) {
+    const channelized = params.config.frame?.channel === true;
+    if (channelized) {
+      // 通道模式：托条与托板都在**台面投影处断开**，留出升降通道（否则台面升不上去）。
+      // 开口 = 台面长度 + 两侧各 20 mm；每层托条 4 段（左右 × 进/出）、托板 2 块。
+      const channelGapMm = LIFT_CHANNEL_GAP_MM;
+      const railSpanMm = lengthMm - 320;
+      const railSegmentMm = (railSpanMm - channelGapMm) / 2;
+      const railCenterX = (channelGapMm + railSegmentMm) / 2;
+      for (const [label, sign] of [['left', -1], ['right', 1]] as const) {
+        for (const [side, xSign] of [['in', -1], ['out', 1]] as const) {
+          parts.push({
+            id: `tray-rail-${level}-${label}-${side}`,
+            name: `第 ${level} 层托条（${label === 'left' ? '左' : '右'}·${side === 'in' ? '进' : '出'}）`,
+            material: 'AL6063',
+            spec: `${section}×${section} × ${Math.round(railSegmentMm)}`,
+            features: [{ id: `tray-rail-${level}-${label}-${side}-body`, type: 'box', name: '托条', params: { length: round(railSegmentMm), width: section, height: section } }],
+            transform: { x: xSign * round(railCenterX), y: sign * round(halfW * 0.55), z: round(layerZ - section / 2), rz: 0 }
+          });
+        }
+      }
+      const traySpanMm = lengthMm - 340;
+      const traySegmentMm = (traySpanMm - channelGapMm) / 2;
+      const trayCenterX = (channelGapMm + traySegmentMm) / 2;
+      for (const [side, xSign] of [['in', -1], ['out', 1]] as const) {
+        parts.push({
+          id: `tray-${level}-${side}`,
+          name: `第 ${level} 层托板（${side === 'in' ? '进' : '出'}）`,
+          material: 'Q235',
+          spec: `3 × ${Math.round(widthMm * 0.9)} × ${Math.round(traySegmentMm)}`,
+          features: [{ id: `tray-${level}-${side}-body`, type: 'box', name: '托板', params: { length: round(traySegmentMm), width: round(widthMm * 0.9), height: 3 } }],
+          transform: { x: xSign * round(trayCenterX), y: 0, z: round(layerZ + 3 + 2), rz: 0 }
+        });
+      }
+    } else {
+      // 默认（既有基线）：整根托条 + 整块托板，件数 146/90 不变
+      for (const [label, sign] of [['left', -1], ['right', 1]] as const) {
+        parts.push({
+          id: `tray-rail-${level}-${label}`,
+          name: `第 ${level} 层托条（${label === 'left' ? '左' : '右'}）`,
+          material: 'AL6063',
+          spec: `${section}×${section} × ${Math.round(lengthMm - 320)}`,
+          features: [{ id: `tray-rail-${level}-${label}-body`, type: 'box', name: '托条', params: { length: lengthMm - 320, width: section, height: section } }],
+          transform: { x: 0, y: sign * round(halfW * 0.55), z: round(layerZ - section / 2), rz: 0 }
+        });
+      }
       parts.push({
-        id: `tray-rail-${level}-${label}`,
-        name: `第 ${level} 层托条（${label === 'left' ? '左' : '右'}）`,
-        material: 'AL6063',
-        spec: `${section}×${section} × ${Math.round(lengthMm - 320)}`,
-        features: [{ id: `tray-rail-${level}-${label}-body`, type: 'box', name: '托条', params: { length: lengthMm - 320, width: section, height: section } }],
-        transform: { x: 0, y: sign * round(halfW * 0.55), z: round(layerZ - section / 2), rz: 0 }
+        id: `tray-${level}`,
+        name: `第 ${level} 层托板`,
+        material: 'Q235',
+        spec: `3 × ${Math.round(widthMm * 0.9)} × ${Math.round(lengthMm - 340)}`,
+        features: [{ id: `tray-${level}-body`, type: 'box', name: '托板', params: { length: lengthMm - 340, width: round(widthMm * 0.9), height: 3 } }],
+        transform: { x: 0, y: 0, z: round(layerZ + 3 + 2), rz: 0 }
       });
     }
-    // 托板：放在托条上，留 5 mm 高度间隙（与 8 层建造器同口径，避免和托条共面被判干涉）
-    parts.push({
-      id: `tray-${level}`,
-      name: `第 ${level} 层托板`,
-      material: 'Q235',
-      spec: `3 × ${Math.round(widthMm * 0.9)} × ${Math.round(lengthMm - 340)}`,
-      features: [{ id: `tray-${level}-body`, type: 'box', name: '托板', params: { length: lengthMm - 340, width: round(widthMm * 0.9), height: 3 } }],
-      transform: { x: 0, y: 0, z: round(layerZ + 3 + 2), rz: 0 }
-    });
     // 层内传动辊：夹在两根托条之间（辊长按托条内宽取，两侧各留 5 mm）
     const railCenterY = round(halfW * 0.55);
     const rollerLengthMm = Math.round(2 * (railCenterY - section / 2) - 10);
@@ -570,7 +621,13 @@ export function buildBufferTowerParts(params: ResolvedBufferTowerParams): Convey
       { id: 'lift-platform-body', type: 'box', name: '台面', params: { length: 320, width: round(widthMm * 0.9), height: 16 } },
       { id: 'lift-platform-guide', type: 'box', name: '导向块', params: { length: 60, width: 60, height: 40 } }
     ],
-    transform: { x: round(-halfL + 240), y: 0, z: round(params.inbound.beltHeightMm + params.layerPitchMm * 0.5), rz: 0 },
+    // 通道模式：台面放塔中心（层托板/托条在中心断开）；默认模式沿用原左端位置（基线不变）
+    transform: {
+      x: params.config.frame?.channel === true ? 0 : round(-halfL + 240),
+      y: 0,
+      z: round(params.inbound.beltHeightMm + params.layerPitchMm * 0.5),
+      rz: 0
+    },
     // 只做归属标注（不参与运动学）：运动轴由 machine-geometry 的塔分派显式给出。
     actuatorId: 'tower-lift'
   });
@@ -627,19 +684,40 @@ export interface BufferTowerSlots {
  * 逐层件族表：`perLevel` 是每层应有件数，`optional` 表示条件件（托条内宽太窄时不建传动辊）。
  * 这四族各自独立产出，整层一起丢时不会「两边同减 1」互相抵消 —— 那正是旧实现的漏洞。
  */
-const SLOT_FAMILIES: readonly {
+const SLOT_FAMILY_DEFS = [
+  {
+    key: 'tray',
+    label: '托板 tray-*',
+    pattern: /^tray-(\d+)(?:-(?:in|out))?$/,
+    perLevel: (channelized: boolean) => (channelized ? 2 : 1)
+  },
+  {
+    key: 'trayRail',
+    label: '托条 tray-rail-*',
+    pattern: /^tray-rail-(\d+)-(?:left|right)(?:-(?:in|out))?$/,
+    perLevel: (channelized: boolean) => (channelized ? 4 : 2)
+  },
+  { key: 'stop', label: '挡停 stop-*', pattern: /^stop-(\d+)$/, perLevel: () => 1 },
+  { key: 'layerSensor', label: '层光电 layer-sensor-*', pattern: /^layer-sensor-(\d+)$/, perLevel: () => 1 },
+  { key: 'trayRoller', label: '层传动辊 tray-roller-*', pattern: /^tray-roller-(\d+)-(?:in|out)$/, perLevel: () => 2, optional: true }
+] as const;
+
+/** 件族判据：通道模式下托板 2 块/层、托条 4 段/层；默认模式仍是 1/2（既有 146/90 基线）。 */
+function slotFamilies(channelized: boolean): readonly {
   key: string;
   label: string;
   pattern: RegExp;
   perLevel: number;
   optional?: boolean;
-}[] = [
-  { key: 'tray', label: '托板 tray-*', pattern: /^tray-(\d+)$/, perLevel: 1 },
-  { key: 'trayRail', label: '托条 tray-rail-*', pattern: /^tray-rail-(\d+)-(?:left|right)$/, perLevel: 2 },
-  { key: 'stop', label: '挡停 stop-*', pattern: /^stop-(\d+)$/, perLevel: 1 },
-  { key: 'layerSensor', label: '层光电 layer-sensor-*', pattern: /^layer-sensor-(\d+)$/, perLevel: 1 },
-  { key: 'trayRoller', label: '层传动辊 tray-roller-*', pattern: /^tray-roller-(\d+)-(?:in|out)$/, perLevel: 2, optional: true }
-];
+}[] {
+  return SLOT_FAMILY_DEFS.map((definition) => ({
+    key: definition.key,
+    label: definition.label,
+    pattern: definition.pattern,
+    perLevel: definition.perLevel(channelized),
+    ...(('optional' in definition && definition.optional) ? { optional: true } : {})
+  }));
+}
 
 /**
  * `slots` 的唯一派生口。**三项都从零件表数出来，一项都不抄配置**：
@@ -657,8 +735,10 @@ const SLOT_FAMILIES: readonly {
 export function bufferTowerSlots(params: ResolvedBufferTowerParams, parts: readonly ConveyorPart[]): BufferTowerSlots {
   const expectedLevels = Array.from({ length: Math.max(0, params.levels - 1) }, (_, index) => index + 2);
   const expectedSet = new Set(expectedLevels);
+  const channelized = params.config.frame?.channel === true;
+  const families = slotFamilies(channelized);
   const countsByFamily = new Map<string, Map<number, number>>();
-  for (const family of SLOT_FAMILIES) {
+  for (const family of families) {
     const counts = new Map<number, number>();
     for (const part of parts) {
       const match = family.pattern.exec(part.id);
@@ -669,7 +749,7 @@ export function bufferTowerSlots(params: ResolvedBufferTowerParams, parts: reado
     countsByFamily.set(family.key, counts);
   }
 
-  for (const family of SLOT_FAMILIES) {
+  for (const family of families) {
     const counts = countsByFamily.get(family.key) ?? new Map<number, number>();
     if (!family.optional) {
       const missing = expectedLevels.filter((level) => !counts.has(level));
@@ -718,7 +798,8 @@ export function bufferTowerSlots(params: ResolvedBufferTowerParams, parts: reado
       `缓存塔立柱 ${columnCount} 根 ⇒ ${towersFromGeometry} 塔，与配置声明 ${params.config.towers} 塔不一致（4 根/塔）`
     );
   }
-  const slotsPerLevelFromGeometry = trayCounts.get(2) ?? 0;
+  const trayPerLevel = families.find((family) => family.key === 'tray')?.perLevel ?? 1;
+  const slotsPerLevelFromGeometry = (trayCounts.get(2) ?? 0) / trayPerLevel;
   const fromGeometry = levelsFromGeometry * slotsPerLevelFromGeometry * towersFromGeometry;
   const claimed = params.config.towers * params.config.slotsPerTower;
   if (fromGeometry !== claimed) {
@@ -740,7 +821,7 @@ export function bufferTowerSlots(params: ResolvedBufferTowerParams, parts: reado
     slotsPerLevel: params.slotsPerLevel,
     trayCount: trayCounts.size,
     sensorCount: sensorCounts.size,
-    layerTrace: expectedLevels.map((level) => `第 ${level} 层：托板 1/托条 2/挡停 1/光电 1/辊 ${rollerCounts.get(level) ?? 0}`)
+    layerTrace: expectedLevels.map((level) => `第 ${level} 层：托板 ${channelized ? 2 : 1}/托条 ${channelized ? 4 : 2}/挡停 1/光电 1/辊 ${rollerCounts.get(level) ?? 0}`)
   };
 }
 

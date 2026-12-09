@@ -243,3 +243,11 @@ slices:
     verification_commands: [git apply .claude/migration/audit-fixes/patches/tower-channel-split.patch, node --test test/machine/buffer-tower-*.test.mjs test/machine/geometry-export.test.mjs test/parametric/verify-step-tower.test.mjs, npm test, npm run build:ext, xvfb-run -a node scripts/electron-run.mjs --headless-smoke]
     risks: [真内核实体数/合并比例/包络基线需 CI 迭代, pv-buffer-regenerate 自带一份 SLOT_FAMILIES 需同步, 文档与截图数值需同步]
     notes: 已实测改后 191/111 件、命中 0；40 处断言待迁移，按文件分批。
+  - id: tower-channel-opt-in
+    type: implementation
+    status: done
+    owner: lead
+    touched_paths: [desktop/src/machine/buffer-tower-assembly.ts, desktop/test/machine/buffer-tower-channel-mode.test.mjs, docs/desktop/LINKAGE-CONTRACT.md]
+    contracts: [frame.channel=true 时通道断开（挡路 0、sweep 0、件数 191/111）；默认 false 保持 146/90]
+    verification_commands: [node --test test/machine/buffer-tower-channel-mode.test.mjs test/machine/buffer-tower-assembly.test.mjs test/machine/buffer-tower-channel.test.mjs, npm test, npm run build:ext]
+    notes: 默认翻转仍需提交 40 处基线迁移（tower-channel-migration）。

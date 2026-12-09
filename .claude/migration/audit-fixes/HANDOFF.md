@@ -139,3 +139,10 @@
 - 结构改动（断开托板/托条）**未做**：会改 146 件件数、BOM 行数与 `verify-step-tower` 常量/文档基线，留作单独一片；本轮只把规格与缺口变成可验收数据。
 - 事故与修正：误覆盖 `test/machine/buffer-tower-channel.test.mjs`（既有 23 例），已恢复；新用例独立为 `buffer-tower-lift-channel-spec.test.mjs`。
 - 证据：全量 **4018 / 4015 pass / 3 skip / 0 fail**；`build:ext` 通过；冒烟 `SMOKE_MACHINE_LINKAGE_ACTIVE_OK`、`SMOKE_MACHINE_LINKAGE_CONTRACT_OK axes=6 steps=6 points=6/6`、`SMOKE_OK`、`remaining=[]`。
+
+## Latest: R22 升降通道 opt-in 落地 — 2026-12-09
+- 新增 `config.bufferTower.frame.channel`（布尔，默认 false）：true 时托板断成 2 块/层、托条断成 4 段/层、台面移到塔中心，开口 360×1120 mm。
+- 实测通道模式：件数 191（8 层 111）、几何 192、挡路 0、运动包络命中 60→0；货位/可用储位仍 16/15、8/7（储位 = 托板件数 ÷ 每层块数）。
+- 默认模式零变化：146/90、挡路 60、sweep 60 —— 既有 BOM/STEP/截图/真内核基线不受影响。
+- 证据：新增 `test/machine/buffer-tower-channel-mode.test.mjs`（4 例：默认不变 / 通道模式 / 8 层 / 校验）；全量 **4022 / 4019 pass / 3 skip / 0 fail**。
+- 默认翻转仍待 `tower-channel-migration`（40 处断言 + 真内核基线 CI 迭代 + 文档数值）。
