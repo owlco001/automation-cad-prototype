@@ -19,7 +19,9 @@
 import { spawn } from 'node:child_process';
 import electronPath from 'electron';
 
-const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+// Windows 没有 process.getuid（不是函数），别在日志里裸调它——之前直接把 e2e 起进程打挂
+const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+const isRoot = uid === 0;
 const passthrough = process.argv.slice(2);
 const flags = isRoot ? ['--no-sandbox'] : [];
 
@@ -29,7 +31,7 @@ if (isRoot) {
       '这是运行环境限制，不是产品默认行为。生产（Windows 非 root）不会走到这里。'
   );
 } else {
-  console.log('ELECTRON_RUN_SANDBOXED uid=' + process.getuid() + ' —— 不加任何沙箱开关，由主进程 app.enableSandbox() 接管');
+  console.log('ELECTRON_RUN_SANDBOXED uid=' + (uid === null ? 'n/a(win32)' : uid) + ' —— 不加任何沙箱开关，由主进程 app.enableSandbox() 接管');
 }
 
 const child = spawn(electronPath, ['.', ...flags, ...passthrough], { stdio: 'inherit' });

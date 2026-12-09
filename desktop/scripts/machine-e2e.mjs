@@ -34,6 +34,15 @@ import { checkGlbMaterials, describeGlbMaterials } from './lib/glb-inspect.mjs';
 import { checkMaterialPixels, describeMaterialPixels } from './lib/material-gate.mjs';
 import { assertSceneMatchesBuild, buildPartCount } from '../src/cad/scene-integrity.ts';
 
+
+/** 失败体的 message 可能在顶层，也可能在 error 对象里（工具层两种形状都出现过） */
+function failureReason(payload) {
+  const nested = payload?.error && typeof payload.error === 'object' ? payload.error : null;
+  const text = payload?.message ?? nested?.message ?? payload?.code ?? nested?.code ?? payload?.error;
+  if (text === undefined || text === null || text === '') return JSON.stringify(payload)?.slice(0, 300) ?? '(空回执)';
+  return typeof text === 'string' ? text : JSON.stringify(text).slice(0, 300);
+}
+
 const here = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = resolve(here, '..');
 const repoRoot = resolve(desktopRoot, '..');
@@ -78,7 +87,11 @@ if (process.argv.includes('--parametric-stub')) {
 /** 逐件返回按特征尺寸生成的 STL：box → 长方体，cylinder → 棱柱，其余（holes/slot）忽略。 */
 function runParametricStub() {
   const argv = process.argv.slice(2);
+  // parametric.ts 用 `--token=<值>` 传（随机 base64url 可能以 `-` 开头，空格形式会被当选项名），
+  // 这里必须同时认 `--k=v` 和 `--k v`，否则桩收不到 token，/build 一律 401。
   const argOf = (name) => {
+    const inline = argv.find((item) => item.startsWith(`${name}=`));
+    if (inline) return inline.slice(name.length + 1);
     const index = argv.indexOf(name);
     return index >= 0 ? argv[index + 1] : undefined;
   };
@@ -554,7 +567,7 @@ async function main() {
       await cdp.waitFor(`Boolean(document.getElementById('cadPartCount'))`, 'CAD 覆盖层就绪', 30_000);
       const payload = await llm.waitForTool('build_machine_model', 20_000);
       const body = payload?.data && typeof payload.data === 'object' ? payload.data : payload;
-      if (payload?.ok === false) throw new Error(`build_machine_model 失败：${payload.message ?? payload.code}`);
+      if (payload?.ok === false) throw new Error(`build_machine_model 失败：${failureReason(payload)}`);
       const parts = Number(body?.parts ?? 0);
       const loadedParts = Number(body?.loadedParts ?? 0);
       if (!(parts >= 40)) throw new Error(`零件数 ${parts} < 40`);
@@ -1007,7 +1020,7 @@ async function main() {
       );
       const payload = await llm.waitForTool('build_machine_model', 30_000);
       const body = payload?.data && typeof payload.data === 'object' ? payload.data : payload;
-      if (payload?.ok === false) throw new Error(`build_machine_model 失败：${payload.message ?? payload.code}`);
+      if (payload?.ok === false) throw new Error(`build_machine_model 失败：${failureReason(payload)}`);
       const items = Number(body?.parts ?? 0);
       const loaded = Number(body?.loadedParts ?? 0);
       const colored = Number(body?.coloredParts ?? 0);
