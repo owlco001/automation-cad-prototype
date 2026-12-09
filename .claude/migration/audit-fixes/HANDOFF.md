@@ -159,3 +159,8 @@
 - 40 处断言迁移：件族/槽位按模式派生；`verify-step-tower` 常量 191/111、导出边界改为从件表派生、标签模板化；`verify-channel` 通道证据改跑旧几何并新增「生产默认无台面×托板命中」检查；witness 件号更新为 in/out 段；`pv-buffer-regenerate` 槽位族兼容两种形状。
 - 对照守卫保留：拼回整块托板 / channel:false 必须重新报缺口。
 - 证据：全量 4024 / 4021 pass / 3 skip / 0 fail；`verify:channel` levels 16/17 均 exit 0（自证 31/31）；`verify:step-tower` 真内核基线待 CI 定稿。
+
+## R24 收口证据（2026-12-09）
+- `verify:step-tower` 真内核 job 通过：16 层 191 件（fuse 后实体/包络/逐件覆盖判据按件表派生），8 层输送基线恢复 90 件口径（此前误设 111 导致内核门禁红）。
+- CI run 48231025336 @ `7495009` 7/7 全绿（unit / Electron smoke / FeatureTree real geometry / Qt×3）。
+- 同步修掉反复出现的 sidecar 端口竞争：`ParametricManager.launch` 对 `PORT_UNAVAILABLE` 与 `address-in-use` 做最多 2 次换端口重试（只在本代 generation 未变化且未请求停止时），避免并行测试撞端口把 unit job 弄红。
