@@ -1122,7 +1122,8 @@ test('P2-2 回归：真实塔件表里 tray-roller-2-in/out 辊筒参数 NaN →
   });
   const stale = rowsOnly.blockers.find((blocker) => blocker.reason === 'load-passes-shelf');
   assert.equal(stale?.diagnosticCode, undefined, '对照：只看行表时诊断码是空的（复现 P2-2）');
-  assert.deepEqual(stale?.witness?.firstObstructionPartIds, ['tray-rail-2-left', 'tray-rail-2-right']);
+  assert.deepEqual(stale?.witness?.firstObstructionPartIds,
+    ['tray-rail-2-left-in', 'tray-rail-2-left-out', 'tray-rail-2-right-in', 'tray-rail-2-right-out']);
   assert.equal(stale?.witness?.measuredFreeRiseFromPanelTopMm, 105);
   assert.ok(
     (stale?.witness?.measuredFreeRiseFromPanelTopMm ?? 0) > 98.5,

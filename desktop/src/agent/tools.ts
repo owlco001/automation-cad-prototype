@@ -655,7 +655,7 @@ function buildBufferTowerGeometryReceipt(
     columns: countBy(/^column-/),
     topBeams: countBy(/^top-beam-/),
     trayRails: countBy(/^tray-(rail)-/),
-    trays: countBy(/^tray-\d+$/),
+    trays: countBy(/^tray-\d+-(?:in|out)$/),
     trayRollers: countBy(/^tray-roller-/),
     stops: countBy(/^stop-/),
     layerSensors: countBy(/^layer-sensor-/),
@@ -675,7 +675,7 @@ function buildBufferTowerGeometryReceipt(
     .filter((part) => predicate(part.id))
     .map((part) => partWorldBounds(part).max[2]);
   const postTops = boundsOf((id) => /^lift-post-/.test(id));
-  const trayTops = boundsOf((id) => /^tray-\d+$/.test(id));
+  const trayTops = boundsOf((id) => /^tray-\d+-(?:in|out)$/.test(id));
   if (postTops.length === 0 || trayTops.length === 0) {
     throw new BufferTowerGeometryError('缓存塔缺 lift-post-* 或 tray-*：导柱净余量无法从实体几何量出来');
   }
@@ -710,7 +710,7 @@ function buildBufferTowerGeometryReceipt(
       derivation: `托板 ${slots.trayCount} 层 + 第 1 层进出料位 ${slots.transferLevels} = ${slots.levelsFromGeometry} 层，`
         + `× 每层托板 ${slots.slotsPerLevelFromGeometry} 件（= 每层储位）× 立柱 ${slots.towersFromGeometry} 塔 = ${slots.fromGeometry}；`
         + `可用储位 = ${slots.fromGeometry} − ${slots.transferLevels} = ${slots.usableStorage}（第 1 层兼作进出料工位）。`
-        + `层完整性：第 2~${slots.levelsFromGeometry} 层逐层核对托板 1 / 托条 2 / 挡停 1 / 光电 1（缺层或多件直接抛错，不再只比两族件数）`,
+        + `层完整性：第 2~${slots.levelsFromGeometry} 层逐层核对托板 2（通道断开）/ 托条 4 / 挡停 1 / 光电 1（缺层或多件直接抛错，不再只比两族件数）`,
       layerAudit: {
         levelsChecked: slots.levelsFromGeometry - slots.transferLevels,
         families: ['tray', 'tray-rail', 'stop', 'layer-sensor'],
@@ -741,7 +741,7 @@ function buildBufferTowerGeometryReceipt(
       massNote: '本工具不跑建模内核：质量必须由真 B-Rep（regen/STEP）回传体积后按密度算，这里不给估算值'
     },
     /**
-     * BOM / 成本覆盖度（P2-6）：回执里 146 件装配 + 1 块板（碰撞几何 147 刚体）、8 行 BOM 是两台机器的清单。
+     * BOM / 成本覆盖度（P2-6）：回执里 191 件装配 + 1 块板（碰撞几何 192 刚体）、8 行 BOM 是两台机器的清单。
      * 本轮**不**把塔身塞进 `design.bomDraft`（那会改成本口径与价格簿匹配），而是显式标注
      * 「机器 BOM 只覆盖底架、塔身见 geometry.structureBom」，让 cost.total 不被当整机成本。
      */
@@ -837,7 +837,7 @@ function buildBufferTowerGeometryReceipt(
       /**
        * 状态化干涉的**可用性**（不是"已校核"）：
        * 轴已接进 `resolveLiftAxis`（strokeSource=geometry），所以 lift/sweep 能跑；
-       * 但台面没有升降通道、sweep 会把台面×托板报为命中 —— 这不是验收结论，是缺口证据。
+       * 层托板/托条已在台面投影处断开设通道（liftChannelSpec），sweep 不再命中台面×托板。
        */
       dynamicInterference: {
         statesAvailable: ['rest', 'lift', 'sweep'] as const,
@@ -849,7 +849,7 @@ function buildBufferTowerGeometryReceipt(
       message:
         '本几何为静态概念模型：件的外形是参数化特征/包围盒，不是制造用 B-Rep 结论；'
         + 'lift/sweep 状态化干涉可跑（轴由几何标注、行程 strokeSource=geometry），但只做 AABB 初筛 + 解析式确认，'
-        + '且台面没有升降通道（sweep 会把 lift-platform × tray-* 报为命中，属真实机构缺口）；push 不适用（无移载轴）；'
+        + '层托板/托条已在台面投影处断开设通道（sweep 不再命中 lift-platform × tray-*）；push 不适用（无移载轴）；'
         + '结构强度/挠度/屈曲校核、防坠与抱闸、链条/丝杠载荷、双塔汇流争用、空托盘回流均未做；未生成 PLC 程序、未分配 IO 地址'
         + '（草案 executable=false）、未做安全回路；静态 AABB 命中不等于制造碰撞结论。'
         + '禁止宣称「16 位已实现/已验收」「结构已校核」「缓存机已实现」。'
@@ -1614,7 +1614,7 @@ export class AgentTools {
               );
             }
             // BOM/成本口径：`design.bomDraft` 是机型方案的执行机构/传感器清单（底架输送线口径），
-            // 不含塔身 117 件。不显式说，回执里「147 个碰撞刚体（146 装配 + 板）+ 8 行 BOM + cost.total」会被读成整机成本。
+            // 不含塔身 162 件。不显式说，回执里「147 个碰撞刚体（146 装配 + 板）+ 8 行 BOM + cost.total」会被读成整机成本。
             const basePartCount = buildConveyorParts(bufferTowerInboundParams(towerParams)).length;
             const bomRows = Array.isArray(design.bomDraft?.items) ? design.bomDraft.items.length : 0;
             design.warnings.push(

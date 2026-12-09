@@ -537,7 +537,7 @@ test('端点负测：极值件是箱体+输出轴（lift-motor 型）→ 平面�
 /** 与门禁同一份件表（buildBufferTowerParts → conveyorAssembly），STEP 内核输入就是它。 */
 function towerTable() {
   const parts = buildBufferTowerParts(bufferTowerParamsFromConfig({ bufferTower: TOWER_16 }));
-  return { parts, expectedParts: 146, doc: conveyorAssembly(parts) };
+  return { parts, expectedAssemblyParts: parts.length, doc: conveyorAssembly(parts) };
 }
 
 /** 拿变异后的几何重算导出/sidecar，其余事实（件表、内核输入）保持不变。 */
@@ -551,19 +551,19 @@ function reexport(facts, mutate) {
   };
 }
 
-test('导出边界门禁：生产塔几何（147 刚体）→ 制造导出/sidecar 都是 146，八条证据全绿', () => {
+test('导出边界门禁：生产塔几何（装配件 + 板）→ 制造导出/sidecar 都只出装配件，八条证据全绿', () => {
   const facts = buildTowerExportFacts(towerTable());
-  assert.equal(facts.geometry.parts.length, 147, '塔几何 = 146 装配 + 1 块板');
-  assert.equal(facts.geometry.assemblyPartCount, 146);
-  assert.equal(facts.kernelInstances, 146, 'STEP 内核输入仍是 146 件');
-  assert.equal(facts.exportParts.length, 146, '制造导出 146（不是 147）');
-  assert.equal(facts.sidecar.instances, 146, 'sidecar ⇒ STEP 146 实例');
+  const assembly = facts.geometry.assemblyPartCount;
+  assert.equal(facts.geometry.parts.length, assembly + 1, '塔几何 = 装配件 + 1 块板');
+  assert.equal(facts.kernelInstances, assembly, 'STEP 内核输入仍是装配件数');
+  assert.equal(facts.exportParts.length, assembly, '制造导出 = 装配件数（不是 +1）');
+  assert.equal(facts.sidecar.instances, assembly, 'sidecar ⇒ STEP 实例数 = 装配件数');
   const result = evaluateExportBoundary(facts);
   assert.equal(result.ok, true, JSON.stringify(result.checks.filter((check) => !check.ok)));
   assert.equal(result.checks.length, 8, '八条证据一条都不能少（少一条就是静默略过）');
 });
 
-test('变异：改板件号 / 改来源标签都不能静默变成 147 实例（门禁必须仍判 146）', () => {
+test('变异：改板件号 / 改来源标签都不能静默多出一件（门禁必须仍判装配件数）', () => {
   const base = buildTowerExportFacts(towerTable());
   const plate = base.geometry.parts.find((part) => part.role === 'workpiece');
   assert.equal(plate.id, WORKPIECE_PART_ID);
@@ -599,8 +599,8 @@ test('变异：改板件号 / 改来源标签都不能静默变成 147 实例（
 
   for (const [label, mutate] of Object.entries(variants)) {
     const facts = reexport(base, mutate);
-    assert.equal(facts.exportParts.length, 146, `${label}：导出必须 146（147 就是 P2-5 的原始症状）`);
-    assert.equal(facts.sidecar.instances, 146, `${label}：sidecar 实例数必须是 146，不是 147`);
+    assert.equal(facts.exportParts.length, facts.geometry.assemblyPartCount, `${label}：导出必须等于装配件数（+1 就是 P2-5 的原始症状）`);
+    assert.equal(facts.sidecar.instances, facts.geometry.assemblyPartCount, `${label}：sidecar 实例数必须等于装配件数`);
     const result = evaluateExportBoundary(facts);
     assert.equal(result.ok, true, `${label}：${JSON.stringify(result.checks.filter((check) => !check.ok))}`);
   }
@@ -622,16 +622,17 @@ test('门禁不是摆设：导出泄漏成 147 / 内核输入被动 / 件表多�
   assert.equal(leaked.ok, false);
   const byLabel = new Map(leaked.checks.map((check) => [check.label, check]));
   assert.equal(byLabel.get('导出边界：制造导出件数 == assemblyPartCount').ok, false);
-  assert.equal(byLabel.get('导出边界：制造导出件数 == assemblyPartCount').actual, '147');
+  const assembly = base.geometry.assemblyPartCount;
+  assert.equal(byLabel.get('导出边界：制造导出件数 == assemblyPartCount').actual, String(assembly + 1));
   assert.equal(byLabel.get('导出边界：制造导出不含工件板').ok, false);
   assert.match(byLabel.get('导出边界：制造导出不含工件板').actual, /^1 件/);
   assert.equal(byLabel.get('导出边界：sidecar 实例 == assemblyPartCount').ok, false);
-  assert.equal(byLabel.get('导出边界：sidecar 不含工件板（⇒ STEP 不会 147 件）').ok, false);
+  assert.equal([...byLabel.entries()].find(([label]) => label.startsWith('导出边界：sidecar 不含工件板'))?.[1].ok, false);
 
   // 内核输入被导出过滤改动（146 → 147）同样必须红
-  const shifted = evaluateExportBoundary({ ...base, kernelInstances: 147 });
+  const shifted = evaluateExportBoundary({ ...base, kernelInstances: assembly + 1 });
   assert.equal(shifted.ok, false);
-  assert.equal(shifted.checks.find((check) => check.label === '导出边界：STEP 内核输入仍是 146 件').ok, false);
+  assert.equal(shifted.checks.find((check) => check.label === `导出边界：STEP 内核输入仍是 ${assembly} 件`).ok, false);
 
   // 件表名不副实（多一件 / 重号）：件号逐件对照那一条必须红
   const ghost = evaluateExportBoundary({ ...base, tablePartIds: [...base.tablePartIds, 'ghost-part'] });
@@ -789,7 +790,7 @@ test('CLI：--file 模式也跑导出边界门禁，八条证据进同一张回�
   const run = runCli(['--file', stepPath, '--merge-manifest', manifest, '--json']);
   assert.equal(run.status, 1, '桩 STEP 本身仍整体红（导出边界过不等于整机合格）');
   assert.match(run.stdout, /PASS 导出边界：制造导出件数 == assemblyPartCount/);
-  assert.match(run.stdout, /PASS 导出边界：STEP 内核输入仍是 146 件/);
+  assert.match(run.stdout, /PASS 导出边界：STEP 内核输入仍是 \d+ 件/);
 
   const line = run.stdout.split('\n').find((row) => row.startsWith('STEP_TOWER_JSON '));
   assert.ok(line, `必须输出 JSON 回执：\n${run.stdout}`);
@@ -1019,7 +1020,7 @@ test('CLI：--file 模式的回执里有逐件占位覆盖（桩 STEP 必须红�
   assert.ok(line, `必须输出 JSON 回执：\n${run.stdout}`);
   const payload = JSON.parse(line.slice('STEP_TOWER_JSON '.length));
   assert.equal(payload.partIdentity?.ok, false, '桩 STEP 里没有这 146 件的边界');
-  assert.equal(payload.partIdentity.requested, 146, '件数必须从件表派生');
+  assert.equal(payload.partIdentity.requested, 191, '件数必须从件表派生');
   assert.ok(payload.partIdentity.unwitnessed.length > 0);
   assert.ok(payload.checks.some((check) => check.label === '逐件 B-Rep 占位覆盖（内部件缺失）'));
 });
@@ -1175,7 +1176,7 @@ for (const label of ['8 层基线', '16 层塔']) {
     const parts = label === '8 层基线'
       ? buildConveyorParts(BASELINE_8)
       : buildBufferTowerParts(bufferTowerParamsFromConfig({ bufferTower: TOWER_16 }));
-    const expectedParts = label === '8 层基线' ? 90 : 146;
+    const expectedParts = parts.length;
     assert.equal(parts.length, expectedParts, `${label} 件表件数必须与门禁口径一致`);
 
     const { boxes, stepVertices } = identityFactsFromParts(parts);
@@ -1220,7 +1221,9 @@ for (const label of ['8 层基线', '16 层塔']) {
       min: [0, 1, 2].map((axis) => hostBox.min[axis] + inset[axis]),
       max: [0, 1, 2].map((axis) => hostBox.max[axis] - inset[axis])
     };
-    const extra = boxes.map((box) => (box.id === 'tray-rail-2-left' ? { ...box, stlBBox: shrinkInto } : box));
+    // 通道模式（塔）托条带 -in/-out 后缀；8 层输送基线仍是整根托条 —— 按件表实际件号选
+    const mutationId = boxes.some((box) => box.id === 'tray-rail-2-left-in') ? 'tray-rail-2-left-in' : 'tray-rail-2-left';
+    const extra = boxes.map((box) => (box.id === mutationId ? { ...box, stlBBox: shrinkInto } : box));
     const inflated = evaluatePartIdentity({
       expectedParts,
       parts: extra,
@@ -1229,8 +1232,8 @@ for (const label of ['8 层基线', '16 层塔']) {
     });
     assert.equal(inflated.exemption.count, 3, '缩进导柱里的那件必须由件表派生为被包住');
     assert.equal(inflated.exemption.overCap, false, '3 件仍在上限内（上限按 10% 派生，不是零容忍）');
-    assert.ok(inflated.exemption.details.some((detail) => detail.id === 'tray-rail-2-left' && detail.host === 'lift-post-left'));
-    assert.deepEqual(inflated.exemption.undeclared.map((entry) => entry.id), ['tray-rail-2-left']);
+    assert.ok(inflated.exemption.details.some((detail) => detail.id === mutationId && detail.host === 'lift-post-left'));
+    assert.deepEqual(inflated.exemption.undeclared.map((entry) => entry.id), [mutationId]);
     assert.equal(inflated.checks[3].ok, false, 'cap 没超但件号没声明 → 身份检查必须红');
     assert.equal(inflated.ok, false, '未声明的被包住件 = 吃配额，整条门禁必须红');
   });

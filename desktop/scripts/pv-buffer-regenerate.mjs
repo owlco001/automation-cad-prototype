@@ -519,8 +519,8 @@ function soft(checks, options) {
  * 记错误（fail-closed），绝不按「差不多」猜一个层号。
  */
 export const PV_SLOT_FAMILIES = Object.freeze([
-  { key: 'tray', label: '托板 tray-*', perLevel: 1, idPattern: /^tray-(\d+)$/, namePattern: /^第\s*(\d+)\s*层托板$/ },
-  { key: 'trayRail', label: '托条 tray-rail-*', perLevel: 2, idPattern: /^tray-rail-(\d+)-(?:left|right)$/, namePattern: /^第\s*(\d+)\s*层托条（(?:左|右)）$/ },
+  { key: 'tray', label: '托板 tray-*', perLevel: 1, idPattern: /^tray-(\d+)(?:-(?:in|out))?$/, namePattern: /^第\s*(\d+)\s*层托板(?:（(?:进|出)）)?$/ },
+  { key: 'trayRail', label: '托条 tray-rail-*', perLevel: 2, idPattern: /^tray-rail-(\d+)-(?:left|right)(?:-(?:in|out))?$/, namePattern: /^第\s*(\d+)\s*层托条（(?:左|右)(?:·(?:进|出))?）$/ },
   { key: 'stop', label: '挡停 stop-*', perLevel: 1, idPattern: /^stop-(\d+)$/, namePattern: /^第\s*(\d+)\s*层挡停板$/ },
   { key: 'layerSensor', label: '层光电 layer-sensor-*', perLevel: 1, idPattern: /^layer-sensor-(\d+)$/, namePattern: /^第\s*(\d+)\s*层到位光电$/ },
   { key: 'trayRoller', label: '层传动辊 tray-roller-*', perLevel: 2, optional: true, idPattern: /^tray-roller-(\d+)-(?:in|out)$/, namePattern: /^第\s*(\d+)\s*层传动辊（(?:进|出)）$/ }
@@ -619,6 +619,15 @@ export function slotsFromGeometryParts(parts, options = {}) {
     errors.push('零件表为空（partsList 缺失）：没有几何可派生储位，fail-closed');
   }
 
+  // 升降通道模式（默认）：托板 2 块/层、托条 4 段/层；显式 channel:false 才是 1/2。
+  // 判据只看件表（件号带 in/out 或件名带（进）/（出）），不从 config 抄。
+  const channelized = list.some((part) => /^tray-\d+-(?:in|out)$/.test(String(part.id ?? ''))
+    || /层托板（(?:进|出)）$/.test(String(part.name ?? '')));
+  const effectivePerLevel = (family) => {
+    if (family.key === 'tray') return channelized ? 2 : 1;
+    if (family.key === 'trayRail') return channelized ? 4 : 2;
+    return family.perLevel;
+  };
   const expectedLevels = Array.from({ length: layers - 1 }, (_, index) => index + 2);
   const countsByFamily = new Map();
   for (const family of PV_SLOT_FAMILIES) {
@@ -643,9 +652,10 @@ export function slotsFromGeometryParts(parts, options = {}) {
     if (extra.length > 0) {
       errors.push(`${family.label} 多出第 ${extra.join('、')} 层（参数 ${layers} 层 ⇒ 应有第 2~${layers} 层）`);
     }
-    const wrong = expectedLevels.filter((level) => counts.has(level) && counts.get(level) !== family.perLevel);
+    const perLevel = effectivePerLevel(family);
+    const wrong = expectedLevels.filter((level) => counts.has(level) && counts.get(level) !== perLevel);
     if (wrong.length > 0) {
-      errors.push(`${family.label} 每层应 ${family.perLevel} 件，第 ${wrong.map((level) => `${level} 层（${counts.get(level)} 件）`).join('、')} 不符`);
+      errors.push(`${family.label} 每层应 ${perLevel} 件，第 ${wrong.map((level) => `${level} 层（${counts.get(level)} 件）`).join('、')} 不符`);
     }
   }
 
@@ -667,7 +677,8 @@ export function slotsFromGeometryParts(parts, options = {}) {
   }
 
   // 每层位数 = 第 2 层托板件数（一块托板 = 一个储位）
-  const slotsPerLevelFromGeometry = trayCounts.get(2) ?? 0;
+  // 每层储位 = 托板件数 ÷ 每层块数（通道断开是 2 块 = 1 位，不能把块数当位数）
+  const slotsPerLevelFromGeometry = (trayCounts.get(2) ?? 0) / (channelized ? 2 : 1);
   if (slotsPerLevelFromGeometry < 1) {
     errors.push('第 2 层没有托板：每层储位数读不出来（不从 params.slotsPerLevel 抄）');
   }

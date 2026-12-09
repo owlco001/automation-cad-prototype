@@ -85,16 +85,20 @@ test('缓存塔：单轴两阶段可播，升降点位已接入点位表，工�
   assert.deepEqual(doc.steps.map((step) => step.io), [['DO-TOWER-LIFT-UP'], ['DO-TOWER-LIFT-DOWN']]);
 });
 
-test('运动包络：缓存塔的台面×层托板命中被算进 motion 并给出可读摘要', () => {
+test('运动包络：默认通道断开后不再命中；显式 channel=false 时仍如实报缺口', () => {
   const doc = towerDocument({ frameCount: 6, motionCheck: true });
   assert.ok(doc.motionSummary, '要求 motionCheck 时必须返回摘要');
-  assert.ok(doc.motionSummary.suspects > 0, '16 层塔台面与层托板必然命中（真实机构缺口）');
+  assert.equal(doc.motionSummary.suspects, 0, '默认已断开设通道：不该再有台面×托板命中');
   assert.equal(doc.motionSummary.intraStation, 0);
-  assert.ok(doc.motionSummary.topPairs.length > 0);
-  assert.ok(doc.motionSummary.maxDepthMm > 0);
-  // 原始回执仍在（既有消费者按数组读运动包络）
-  assert.equal(doc.motion.suspects.length, doc.motionSummary.suspects);
-  assert.ok(doc.warnings.some((line) => line.includes('运动包络')));
+  assert.equal(doc.warnings.some((line) => line.includes('运动包络')), false);
+  assert.equal(doc.motion.suspects.length, 0);
+
+  // 对照：显式关掉通道（旧几何）必须重新报 60 处，证明校验没被吞掉
+  const legacy = buildBufferTowerDesign({ ...TOWER, frame: { ...TOWER.frame, channel: false } }).config;
+  const legacyGeometry = resolveMachineGeometry(legacy).geometry;
+  const legacyDoc = buildLinkageDocument({ config: legacy, geometry: legacyGeometry }, { frameCount: 6, motionCheck: true });
+  assert.equal(legacyDoc.motionSummary.suspects, 60);
+  assert.ok(legacyDoc.warnings.some((line) => line.includes('运动包络')));
 });
 
 test('帧数被夹在 [2, 600]，非法值回落默认 120', () => {

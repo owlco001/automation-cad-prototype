@@ -153,3 +153,9 @@
 - 程序实测：`generateProject`（安全补齐后）成功，11 文件 / 4 步 / 4 waits；联动侧仍是升降 2 步（板非随动件），互补。
 - 验收 `--plc` 口径修正：显式 sequence 时报告程序步数（塔 4 步 / waits 4），否则按联动转换（工位 6 步 / waits 6）；两夹具 strict 均 PASS。
 - 证据：全量 **4023 / 4020 pass / 3 skip / 0 fail**；新增 4 步序列行为测试；`build:ext`、冒烟待本轮提交前复核。
+
+## Latest: R24 升降通道默认开启（A 收口）— 2026-12-09
+- `frame.channel` 默认 true：默认件数 146→191（8 层 90→111）、几何 147→192、挡路 60→0、sweep 60→0；显式 `channel:false` 保留旧几何做对照。
+- 40 处断言迁移：件族/槽位按模式派生；`verify-step-tower` 常量 191/111、导出边界改为从件表派生、标签模板化；`verify-channel` 通道证据改跑旧几何并新增「生产默认无台面×托板命中」检查；witness 件号更新为 in/out 段；`pv-buffer-regenerate` 槽位族兼容两种形状。
+- 对照守卫保留：拼回整块托板 / channel:false 必须重新报缺口。
+- 证据：全量 4024 / 4021 pass / 3 skip / 0 fail；`verify:channel` levels 16/17 均 exit 0（自证 31/31）；`verify:step-tower` 真内核基线待 CI 定稿。

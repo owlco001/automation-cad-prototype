@@ -32,20 +32,31 @@ const channelConfig = (levels = 16) => ({
   frame: { ...BASE.frame, channel: true }
 });
 
-test('默认机型不变：整块托板/整根托条，146 件、挡路 60、sweep 60', () => {
+test('默认即通道模式：191 件、挡路 0、sweep 0', () => {
   const params = bufferTowerParamsFromConfig({ bufferTower: BASE });
+  const parts = buildBufferTowerParts(params);
+  assert.equal(parts.length, 191);
+  assert.equal(parts.filter((part) => /^tray-\d+-(in|out)$/.test(part.id)).length, 30);
+  assert.equal(parts.filter((part) => /^tray-rail-\d+-(left|right)-(in|out)$/.test(part.id)).length, 60);
+  assert.equal(liftChannelSpec(parts, params).blockingPartIds.length, 0);
+  const config = buildBufferTowerDesign(BASE).config;
+  const geometry = resolveMachineGeometry(config).geometry;
+  assert.equal(checkMotionEnvelope(geometry, buildLinkage(geometry)).suspects.length, 0);
+});
+
+test('显式 channel=false 回到旧几何：146 件、挡路 60、sweep 60（历史对照，不是推荐配置）', () => {
+  const legacyBase = { ...BASE, frame: { ...BASE.frame, channel: false } };
+  const params = bufferTowerParamsFromConfig({ bufferTower: legacyBase });
   const parts = buildBufferTowerParts(params);
   assert.equal(parts.length, 146);
   assert.equal(parts.filter((part) => /^tray-\d+$/.test(part.id)).length, 15);
-  assert.equal(parts.filter((part) => /^tray-rail-\d+-(left|right)$/.test(part.id)).length, 30);
-  const spec = liftChannelSpec(parts, params);
-  assert.equal(spec.blockingPartIds.length, 60);
-  const config = buildBufferTowerDesign(BASE).config;
+  assert.equal(liftChannelSpec(parts, params).blockingPartIds.length, 60);
+  const config = buildBufferTowerDesign(legacyBase).config;
   const geometry = resolveMachineGeometry(config).geometry;
   assert.equal(checkMotionEnvelope(geometry, buildLinkage(geometry)).suspects.length, 60);
 });
 
-test('通道模式：托板 2 块/层、托条 4 段/层，191 件；挡路 0、sweep 0', () => {
+test('通道模式（显式 true 与默认一致）：托板 2 块/层、托条 4 段/层，191 件；挡路 0、sweep 0', () => {
   const params = bufferTowerParamsFromConfig({ bufferTower: channelConfig(16) });
   const parts = buildBufferTowerParts(params);
   assert.equal(parts.length, 191, '15 个储位层 × 3 件新增 + 146');

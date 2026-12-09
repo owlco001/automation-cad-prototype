@@ -4,7 +4,7 @@
  *
  * 这里**没有**内核：`buffer-tower-assembly` 只出零件表，逐件 STL / STEP 由
  * `window.desktop.parametric` 产出。所以本文件断言的是「交给内核的那份 doc」——
- * 件数（146/90）、件号唯一、包络、以及保存往返后的参数完整性；
+ * 件数（191/111）、件号唯一、包络、以及保存往返后的参数完整性；
  * 真实 per-part STL 计数与 step 路径由 `probe`（stub bridge）给出，见报告。
  */
 import assert from 'node:assert/strict';
@@ -84,11 +84,11 @@ test('注册表：buffer-tower 走参数化引擎，参数清单与塔身上下�
   assert.deepEqual(Object.keys(MODEL_BUILDERS), ['conveyor', 'buffer-tower']);
 });
 
-/* ---------------- 2. 16 层 146 件 / 8 层 90 件 ---------------- */
+/* ---------------- 2. 16 层 191 件 / 8 层 111 件 ---------------- */
 
-test('16 层：146 件、包络 2430×1790×3840、16 层 1 位、可用储位 15', () => {
+test('16 层：191 件、包络 2430×1790×3840、16 层 1 位、可用储位 15', () => {
   const { params, parts } = parts16();
-  assert.equal(parts.length, 146);
+  assert.equal(parts.length, 191);
   assert.deepEqual(conveyorEnvelope(parts).map((value) => Math.round(value)), [2430, 1790, 3840]);
   const slots = bufferTowerSlots(params, parts);
   assert.equal(slots.levels, 16);
@@ -99,12 +99,12 @@ test('16 层：146 件、包络 2430×1790×3840、16 层 1 位、可用储位 1
   assert.equal(new Set(parts.map((part) => part.id)).size, parts.length);
 });
 
-test('16 层：交给内核的 doc 恰好 146 个实例（= 逐件 STL 的上限与数量）', () => {
+test('16 层：交给内核的 doc 恰好 191 个实例（= 逐件 STL 的上限与数量）', () => {
   const { parts } = parts16();
   const doc = conveyorAssembly(parts);
-  assert.equal(doc.instances.length, 146);
+  assert.equal(doc.instances.length, 191);
   assert.equal(doc.instances.length, parts.length, 'doc 实例数必须等于零件表件数，否则会有件不进内核');
-  assert.equal(new Set(doc.instances.map((instance) => instance.id)).size, 146);
+  assert.equal(new Set(doc.instances.map((instance) => instance.id)).size, 191);
   for (const instance of doc.instances) {
     assert.ok(instance.features.length > 0, `${instance.id} 没有特征，内核会导出一个空文件`);
     assert.equal(typeof instance.transform.z, 'number');
@@ -145,7 +145,7 @@ test('两条链同一份零件表：resolveMachineGeometry 与整机建模件数
   assert.equal(geometry.geometry.parts.filter((part) => part.role === 'workpiece').length, 1);
 });
 
-test('同一份零件表的两套导出边界：碰撞 147、制造导出（STL/glTF/sidecar→STEP）146', () => {
+test('同一份零件表的两套导出边界：碰撞 192、制造导出（STL/glTF/sidecar→STEP）191', () => {
   const { resolved, parts } = parts16();
   const geometry = resolveMachineGeometry({
     id: 'buffer-tower-16l',
@@ -156,18 +156,18 @@ test('同一份零件表的两套导出边界：碰撞 147、制造导出（STL/
     bufferTower: resolved.config
   }).geometry;
   // 碰撞几何仍是「装配件 + 板」：导出过滤不许回头改 geometry.parts
-  assert.equal(geometry.parts.length, 147);
+  assert.equal(geometry.parts.length, 192);
   const bundle = geometryToSidecarAssemblies(geometry, { updatedAt: '2026-11-19T00:00:00+08:00' });
-  assert.equal(bundle.instances, 146);
+  assert.equal(bundle.instances, 191);
   const ids = bundle.chunks.flatMap((chunk) => chunk.instances.map((instance) => instance.id));
-  assert.equal(ids.length, 146);
+  assert.equal(ids.length, 191);
   assert.ok(!ids.includes('workpiece-plate'));
   const stl = geometryToStl(geometry);
   const stlCount = new DataView(stl.buffer, stl.byteOffset, stl.byteLength).getUint32(80, true);
   assert.equal(stlCount, geometryTriangleCount(geometry));
   assert.ok(!geometryToGltf(geometry).nodes.slice(0, -1).some((node) => node.name === 'workpiece-plate'));
   // 原零件表（建造器件数）与制造导出口径一致；板只多一个碰撞刚体
-  assert.equal(parts.length, 146);
+  assert.equal(parts.length, 191);
 });
 
 /* ---------------- 3. 参数严格校验：不夹紧 ---------------- */
@@ -244,7 +244,7 @@ test('保存往返：design.config.bufferTower 完整落盘，重开仍有 panel
     name: '缓存塔 16 层往返',
     process: 'buffer-tower',
     params: resolved.params,
-    parts: 146,
+    parts: 191,
     design
   });
   assert.equal(saved.ok, true, saved.message);
@@ -275,7 +275,7 @@ test('只给 config 的保存也落盘（以前只校验、不写）', () => {
   const saved = saveProject(TOWER_ROOT, {
     name: '缓存塔 config-only',
     process: 'buffer-tower',
-    parts: 146,
+    parts: 191,
     config: design.config
   });
   assert.equal(saved.ok, true, saved.message);

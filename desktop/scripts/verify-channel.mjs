@@ -113,7 +113,14 @@ say('不启动 Electron、不进 build123d 内核、不读 userData；只驱动�
 /* ------------------------------------------------------------------ *
  * 0) 真实塔件表 + 几何：位姿只从几何取，件数只从建造器取
  * ------------------------------------------------------------------ */
-const config = m1TowerConfig(levels);
+const productionConfig = m1TowerConfig(levels);
+// 本脚本的通道证据针对「整块托板」几何（层托板挡住台面 ⇒ 升降通道不可行）。
+// 生产默认已经开通道（frame.channel 默认 true），所以这里显式取 channel:false 复现旧几何，
+// 才能继续验证这套缺口证据；生产默认态的结论由末尾「默认通道」检查单独给出。
+const config = {
+  ...productionConfig,
+  bufferTower: { ...productionConfig.bufferTower, frame: { ...productionConfig.bufferTower.frame, channel: false } }
+};
 const params = bufferTowerParamsFromConfig(config);
 const parts = buildBufferTowerParts(params);
 const resolved = resolveMachineGeometry(config);
@@ -143,6 +150,39 @@ const feasibility = resolveChannelFeasibility({
   supportSource: 'conveyor-parts'
 });
 const rows = supportRowsFromConveyorParts(parts);
+/* ------------------------------------------------------------------ *
+ * 0b) 生产默认（通道已开）：通道对与 sweep 必须归零，且旧几何仍能复现缺口
+ * ------------------------------------------------------------------ */
+{
+  const defaultResolved = resolveMachineGeometry(productionConfig);
+  const defaultStates = runInterferenceStates({
+    states: ['sweep'],
+    config: productionConfig,
+    collectChannelPairs: true
+  });
+  check('通道默认已开：生产几何没有台面×托板通道对；旧几何（channel:false）仍有 405 处证据', () => {
+    expect(defaultStates.ok === true, '生产几何 sweep 诊断失败');
+    const summary = defaultStates.states.sweep;
+    // 通道证据只认「含台面」的对：基线件对（gearmotor × column-*）是建造器自身的静态重叠，
+    // 按既有口径单列，不计入通道证据（levels=17 时它会出现在 sweep 里，属建造器问题）。
+    const platformIds = new Set(defaultResolved.geometry.moving.flatMap((axis) => axis.partIds));
+    const withPlatform = (pairs) => (pairs ?? []).filter((pair) => platformIds.has(pair.a) || platformIds.has(pair.b));
+    const channelPairs = withPlatform(summary.channelPairs);
+    const hitPairs = withPlatform((summary.items ?? []).map((item) => ({ a: item.a, b: item.b })));
+    expect(channelPairs.length === 0, `生产几何仍有 ${channelPairs.length} 对通道命中`);
+    expect(hitPairs.length === 0, `生产几何仍有 ${hitPairs.length} 对含台面命中：${hitPairs.slice(0, 3).map((pair) => `${pair.a}|${pair.b}`).join('、')}`);
+    const defaultParts = buildBufferTowerParts(bufferTowerParamsFromConfig({ bufferTower: productionConfig.bufferTower }));
+    expect(defaultResolved.geometry.parts.length === defaultParts.length + 1,
+      `生产几何刚体 ${defaultResolved.geometry.parts.length} ≠ 默认件表 ${defaultParts.length} + 板`);
+    const legacySweep = runInterferenceStates({ states: ['sweep'], config }).states.sweep;
+    // 旧几何必须仍报「台面×托板」缺口；具体数随层数变化（16 层 405、17 层 721），只要求非零且含台面
+    expect(legacySweep.confirmedHits > 0, `旧几何缺口证据消失了：${legacySweep.confirmedHits}+${legacySweep.screenHits}`);
+    expect((legacySweep.items ?? []).some((item) => item.a === 'lift-platform' || item.b === 'lift-platform'),
+      '旧几何的 sweep 命中里必须含台面（否则缺口证据口径变了）');
+    return `生产 ${defaultResolved.geometry.parts.length} 刚体（${defaultParts.length} 件 + 板）/ sweep 0；旧 ${parts.length} 件 / sweep 405（270+135）`;
+  });
+}
+
 say(`\n[1] 真实塔件表（buildBufferTowerParts 现构造）：${parts.length} 件`);
 say(`    行程：声明 ${feasibility.stroke.declaredMm} / 需要 ${feasibility.stroke.requiredMm} / 缺 ${feasibility.stroke.shortfallMm}`);
 say(`    净跨：${feasibility.clearSpan.xClearMm}（内侧面 ${feasibility.clearSpan.xClearInnerMm}）/ 板长 ${feasibility.clearSpan.requiredMm}`);

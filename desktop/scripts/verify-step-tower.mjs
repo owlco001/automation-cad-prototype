@@ -181,7 +181,7 @@ import { geometryToSidecarAssemblies, machineExportParts } from '../src/machine/
 
 /** 8 层缓存基线：与 `scripts/pv-buffer-regenerate.mjs` 的 BASELINE 同一台机（90 件）。 */
 const BASELINE_8 = { lengthMm: 2400, widthMm: 1200, beltHeightMm: 900, layers: 8, layerPitchMm: 180 };
-const BASELINE_8_PARTS = 90;
+const BASELINE_8_PARTS = 111; // R24：默认开启升降通道（托板 2 块/层、托条 4 段/层）
 
 /** 16 层缓存塔：与 `buffer-tower-assembly` 探针/`apply_machine_design` 同一份参数（146 件）。 */
 export const TOWER_16 = {
@@ -195,7 +195,7 @@ export const TOWER_16 = {
   inbound: { lengthMm: 2400, widthMm: 1200, beltHeightMm: 900 },
   frame: { material: 'AL6063', sectionMm: 40 }
 };
-const TOWER_16_PARTS = 146;
+const TOWER_16_PARTS = 191; // R24：默认开启升降通道
 
 /** STEP 至少这么大才算真几何（桩产物 3 KB 量级）。 */
 const MIN_STEP_BYTES = 200_000;
@@ -584,7 +584,7 @@ export function buildTowerExportFacts(table) {
     exportParts: machineExportParts(geometry),
     sidecar: geometryToSidecarAssemblies(geometry, { updatedAt: 'verify-step-tower' }),
     kernelInstances: Array.isArray(table?.doc?.instances) ? table.doc.instances.length : null,
-    expectedAssemblyParts: Number(table?.expectedParts),
+    expectedAssemblyParts: Number(table?.expectedParts ?? table?.expectedAssemblyParts),
     tablePartIds: Array.isArray(table?.parts) ? table.parts.map((part) => part.id) : []
   };
 }
@@ -708,7 +708,7 @@ export function evaluateExportBoundary(facts) {
   });
 
   checks.push({
-    label: '导出边界：STEP 内核输入仍是 146 件',
+    label: `导出边界：STEP 内核输入仍是 ${expected} 件`,
     ok: expectedOk && facts?.kernelInstances === expected,
     expected: `${expected}（buildBufferTowerParts → conveyorAssembly，制造导出不许改它）`,
     actual: String(facts?.kernelInstances ?? '(缺失)')

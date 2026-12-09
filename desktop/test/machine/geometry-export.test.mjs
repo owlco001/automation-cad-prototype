@@ -344,13 +344,13 @@ test('失败定位 P1-6：sidecar 特征派生异常带件号 + 下标，原错�
 // ── 制造导出 vs 碰撞几何：缓存塔板件（review P1） ────────────────────────────
 //
 // 口径：缓存塔的板（`workpiece-plate` / `role=workpiece`）是**碰撞与工艺占位刚体**，
-// 不是要制造的机加件。它在 `geometry.parts` 里（147 刚体 = 146 装配件 + 1 板），参与
+// 不是要制造的机加件。它在 `geometry.parts` 里（192 刚体 = 191 装配件 + 1 板），参与
 // rest/lift/sweep 与 `run_interference_check`；但 STL / glTF / sidecar（→ STEP）必须只出
-// 装配件表（48/90/146）。输送线的工件板不属于这个口径，仍照旧导出。
+// 装配件表（51/111/191）。输送线的工件板不属于这个口径，仍照旧导出。
 const TOWER_CASES = [
-  { levels: 2, assemblyParts: 48 },
-  { levels: 8, assemblyParts: 90 },
-  { levels: 16, assemblyParts: 146 }
+  { levels: 2, assemblyParts: 51 },
+  { levels: 8, assemblyParts: 111 },
+  { levels: 16, assemblyParts: 191 }
 ];
 
 function towerGeometry(levels) {
@@ -371,12 +371,12 @@ function rawTriangleCount(geometry) {
   return geometry.parts.reduce((sum, part) => sum + partLocalMesh(part).positions.length / 9, 0);
 }
 
-test('缓存塔制造导出剔除板件：sidecar/STL/glTF 只出 48/90/146 装配件，碰撞几何仍是 49/91/147', () => {
+test('缓存塔制造导出剔除板件：sidecar/STL/glTF 只出 51/111/191 装配件，碰撞几何仍是 52/112/192', () => {
   for (const { levels, assemblyParts } of TOWER_CASES) {
     const geometry = towerGeometry(levels);
     const label = `${levels} 层`;
     assert.equal(geometry.geometrySource, 'buffer-tower-assembly', label);
-    // 碰撞几何：板是真刚体，看得见、参与碰撞（49/91/147）
+    // 碰撞几何：板是真刚体，看得见、参与碰撞（52/112/192）
     assert.equal(geometry.parts.length, assemblyParts + 1, `${label} 碰撞刚体数`);
     assert.equal(geometry.assemblyPartCount, assemblyParts, `${label} 装配件数`);
     const plate = geometry.parts.find((part) => part.id === 'workpiece-plate');
@@ -521,20 +521,20 @@ const PLATE_MUTATIONS = [
   }
 ];
 
-test('回归 P2-5：改件号/来源/role 都不能让板静默回流（导出必须仍是 146 件）', () => {
+test('回归 P2-5：改件号/来源/role 都不能让板静默回流（导出必须仍是 191 件）', () => {
   const geometry = towerGeometry(16);
   const assemblyParts = geometry.assemblyPartCount;
-  assert.equal(assemblyParts, 146);
-  assert.equal(geometry.parts.length, 147, '碰撞几何仍是 146 装配 + 1 块板');
+  assert.equal(assemblyParts, 191);
+  assert.equal(geometry.parts.length, 192, '碰撞几何仍是 191 装配 + 1 块板');
   assert.equal(machineExportParts(geometry).length, assemblyParts);
   const baselineTriangles = geometryTriangleCount(geometry);
 
   for (const { label, mutate } of PLATE_MUTATIONS) {
     const mutated = mutate(geometry);
     // 碰撞几何不许被导出判据改掉（147 仍在）
-    assert.equal(mutated.parts.length, 147, `${label}：碰撞刚体数不变`);
+    assert.equal(mutated.parts.length, 192, `${label}：碰撞刚体数不变`);
     const exportParts = machineExportParts(mutated);
-    assert.equal(exportParts.length, assemblyParts, `${label}：制造导出必须仍是 146 件（147 就是边界漂了）`);
+    assert.equal(exportParts.length, assemblyParts, `${label}：制造导出必须仍是 191 件（192 就是边界漂了）`);
     assert.ok(
       exportParts.every((part) => part.id !== 'workpiece-plate' && part.role !== 'workpiece'),
       `${label}：导出件集里不许有工件板`
@@ -546,7 +546,7 @@ test('回归 P2-5：改件号/来源/role 都不能让板静默回流（导出�
     );
 
     const bundle = geometryToSidecarAssemblies(mutated, { updatedAt: UPDATED_AT });
-    assert.equal(bundle.instances, assemblyParts, `${label}：sidecar 实例数（⇒ STEP）必须仍是 146`);
+    assert.equal(bundle.instances, assemblyParts, `${label}：sidecar 实例数（⇒ STEP）必须仍是 191`);
     assert.ok(
       !bundle.chunks.flatMap((chunk) => chunk.instances).some((instance) => instance.id === 'workpiece-plate'),
       `${label}：sidecar 不含工件板`
@@ -569,11 +569,11 @@ test('回归 P2-5：判据不是「id 前缀」——位姿不符的件留在导
   const shifted = { ...plate, id: 'panel-y', role: 'frame', center: [0, 0, plate.center[2] + 1] };
   const mutated = {
     ...geometry,
-    parts: [...geometry.parts.slice(0, 146), disguised, shifted],
+    parts: [...geometry.parts.slice(0, 191), disguised, shifted],
     workpiecePlaceholder: { ...geometry.workpiecePlaceholder, id: 'panel-x' }
   };
   const exportParts = machineExportParts(mutated);
-  assert.equal(exportParts.length, 147, '只剔位姿同一的那件（146 装配 + 1 件位姿不符的像板件）');
+  assert.equal(exportParts.length, 192, '只剔位姿同一的那件（191 装配 + 1 件位姿不符的像板件）');
   assert.ok(exportParts.some((part) => part.id === 'panel-y'), '位姿不符的件必须留在制造件集里（不许按 id/role 一刀切）');
   assert.ok(!exportParts.some((part) => part.id === 'panel-x'), '位姿与占位体同一的板必须剔除（id/role 都被改名也一样）');
 });

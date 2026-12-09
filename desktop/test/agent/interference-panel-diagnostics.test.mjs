@@ -106,8 +106,8 @@ test('塔 config 经 active 设计 + requirePanel：回执含 panelSupport/panel
   const data = result.data;
   assert.equal(data.ok, true, JSON.stringify(data).slice(0, 300));
   assert.equal(data.geometrySource, 'buffer-tower-assembly');
-  assert.equal(data.partCount, 147, '几何刚体 = 146 装配件 + 板');
-  assert.equal(data.assemblyPartCount, 146, '装配件数/BOM/STEP 口径不含板');
+  assert.equal(data.partCount, 192, '几何刚体 = 191 装配件 + 板');
+  assert.equal(data.assemblyPartCount, 191, '装配件数/BOM/STEP 口径不含板');
 
   assert.ok(data.panelSupport, 'requirePanel=true 必须交出承托断言');
   assert.ok(data.panelFeasibility, 'requirePanel=true 必须交出通道可行性');

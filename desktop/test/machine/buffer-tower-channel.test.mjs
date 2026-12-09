@@ -28,6 +28,14 @@ import {
   bufferTowerSlots
 } from '../../src/machine/buffer-tower-assembly.ts';
 import { conveyorBom } from '../../src/machine/conveyor-assembly.ts';
+import { buildBufferTowerDesign } from '../../src/machine/model-builders.ts';
+
+const TOWER16 = {
+  kind: 'tower', towers: 1, slotsPerTower: 16, levels: 16, slotsPerLevel: 1, layerPitchMm: 180,
+  panel: { lengthMm: 2278, widthMm: 1134, thicknessMm: 35, massKg: 32 },
+  inbound: { lengthMm: 2400, widthMm: 1200, beltHeightMm: 900 },
+  frame: { material: 'AL6063', sectionMm: 40 }
+};
 import {
   PANEL_PART_ID,
   checkPanelChannel,
@@ -71,11 +79,11 @@ const stateNumbers = (summary) => [
   String(summary?.reviewStatus)
 ];
 
-test('M1 件表：152 机台件 + 板 = 153 刚体、装配件 152、包络不变', () => {
+test('M1 件表：197 机台件 + 板 = 198 刚体、装配件 197、包络不变', () => {
   const fixture = m1ChannelFixture();
-  assert.equal(fixture.parts.length, 152, '146 −1 台面 +2 叉指 +1 横梁 +4 分段带 = 152');
-  assert.equal(fixture.geometry.parts.length, 153, '几何刚体数含板占位件 +1');
-  assert.equal(fixture.geometry.assemblyPartCount, 152, '装配件数不含板（板是被加工对象）');
+  assert.equal(fixture.parts.length, 197, '191 −1 台面 +2 叉指 +1 横梁 +4 分段带 = 197');
+  assert.equal(fixture.geometry.parts.length, 198, '几何刚体数含板占位件 +1');
+  assert.equal(fixture.geometry.assemblyPartCount, 197, '装配件数不含板（板是被加工对象）');
   assert.deepEqual(fixture.geometry.envelope.map((value) => Math.round(value)), [2430, 1790, 3840]);
 });
 
@@ -89,8 +97,8 @@ test('M1 三态：rest / lift / sweep 全 0，板底面 900 → 910', () => {
   assert.equal(result.states.sweep.confirmedHits, 0);
   assert.equal(result.states.sweep.screenHits, 0);
   assert.equal(result.states.sweep.reviewStatus, 'pass');
-  assert.equal(result.partCount, 153);
-  assert.equal(result.assemblyPartCount, 152);
+  assert.equal(result.partCount, 198);
+  assert.equal(result.assemblyPartCount, 197);
   assert.equal(result.workpiece?.bottomZ.rest, 900);
   assert.equal(result.workpiece?.bottomZ.lift, 910);
   assert.equal(result.workpiece?.countedInAssemblyPartCount, false);
@@ -116,13 +124,13 @@ test('M1 承托：rest 80.6%/3 带、carried 15.48%/2 带，两条都 supported'
   assert.match(result.panelChannelNote, /多层通道 feasible=false/);
 });
 
-test('真实塔几何：146 装配 + 板 = 147 刚体；板是真实碰撞件，占位体由同件投影', () => {
+test('真实塔几何：191 装配 + 板 = 192 刚体；板是真实碰撞件，占位体由同件投影', () => {
   const fixture = m1ChannelFixture();
   const resolved = resolveMachineGeometry(fixture.config);
   assert.equal(resolved.source, 'buffer-tower-assembly');
-  assert.equal(resolved.partCount, 147, 'partCount = 装配件数 + 板');
-  assert.equal(resolved.assemblyPartCount, 146, '装配件数不含板（板不进 ConveyorPart 表）');
-  assert.equal(resolved.geometry.parts.length, 147);
+  assert.equal(resolved.partCount, 192, 'partCount = 装配件数 + 板');
+  assert.equal(resolved.assemblyPartCount, 191, '装配件数不含板（板不进 ConveyorPart 表）');
+  assert.equal(resolved.geometry.parts.length, 192);
   const plate = resolved.geometry.parts.find((part) => part.id === PANEL_PART_ID);
   assert.ok(plate, '板必须出现在碰撞件表里');
   assert.equal(plate?.role, 'workpiece');
@@ -145,8 +153,8 @@ test('真实塔几何：146 装配 + 板 = 147 刚体；板是真实碰撞件，
     '板不在轴的 partIds 里 → 不许把轴行程当板的位移');
 });
 
-test('2/8/16 层：几何件数按建造器实际件数 + 1 派生（48/90/146 → 49/91/147）', () => {
-  const expectedBuilder = { 2: 48, 8: 90, 16: 146 };
+test('2/8/16 层：几何件数按建造器实际件数 + 1 派生（51/111/191 → 52/112/192）', () => {
+  const expectedBuilder = { 2: 51, 8: 111, 16: 191 };
   for (const levels of [2, 8, 16]) {
     const config = m1TowerConfig(levels);
     const params = bufferTowerParamsFromConfig(config);
@@ -169,23 +177,23 @@ test('板进碰撞集但 BOM / 装配件数 / 货位不变（板不是采购件�
   assert.equal(parts.some((part) => part.id === PANEL_PART_ID), false, '板不进 ConveyorPart 表');
   const bom = conveyorBom(parts);
   assert.equal(bom.length, 96, 'BOM 行数不变');
-  assert.equal(bom.reduce((sum, row) => sum + row.qty, 0), 146, 'BOM qty 合计仍是装配件数');
+  assert.equal(bom.reduce((sum, row) => sum + row.qty, 0), 191, 'BOM qty 合计仍是装配件数');
   const slots = bufferTowerSlots(params, parts);
   assert.equal(slots.fromGeometry, 16);
   assert.equal(slots.aligned, true);
   assert.equal(slots.usableStorage, 15);
   assert.deepEqual(resolved.geometry.envelope.map((value) => Math.round(value)), [2430, 1790, 3840], '包络不变');
   // structureBom 也是从 parts 出的：不因为几何里多一块板就多一行
-  assert.equal(resolved.geometry.structureBom.reduce((sum, row) => sum + row.qty, 0), 146);
+  assert.equal(resolved.geometry.structureBom.reduce((sum, row) => sum + row.qty, 0), 191);
 });
 
-test('真实塔三态：rest/lift 仍 pass 0、sweep 仍 fail 405（270 确认 + 135 待复核）', () => {
+test('真实塔三态：默认通道断开后 rest/lift/sweep 全 0、review pass；旧几何（channel:false）仍 fail 270', () => {
   const fixture = m1ChannelFixture();
   const result = runInterferenceStates({ states: ['rest', 'lift', 'sweep'], config: fixture.config });
   assert.equal(result.ok, true);
   if (!result.ok) return;
-  assert.equal(result.partCount, 147);
-  assert.equal(result.assemblyPartCount, 146);
+  assert.equal(result.partCount, 192);
+  assert.equal(result.assemblyPartCount, 191);
   // 板在碰撞集里 → workpiece 不再是 null；但板不随轴走 → lift 位为 null（不是 3600）
   assert.equal(result.workpiece?.partId, PANEL_PART_ID);
   assert.equal(result.workpiece?.bottomZ.rest, 900);
@@ -194,8 +202,15 @@ test('真实塔三态：rest/lift 仍 pass 0、sweep 仍 fail 405（270 确认 +
   assert.equal(result.workpiece?.inBom, false);
   assert.deepEqual(stateNumbers(result.states.rest), [38, 0, 0, 'pass']);
   assert.deepEqual(stateNumbers(result.states.lift), [38, 0, 0, 'pass']);
-  assert.deepEqual(stateNumbers(result.states.sweep), [42, 270, 135, 'fail'],
-    '板进碰撞集但静止：sweep 命中与现役逐项相等（405 = 270 + 135），不是 1070（那是板挂轴后的语义变更）');
+  assert.deepEqual(stateNumbers(result.states.sweep), [38, 0, 0, 'pass'],
+    '默认已断开设通道：sweep 不再命中台面×托板');
+
+  // 对照：显式关掉通道（旧几何）时，sweep 必须重新报 270+135 并判 fail —— 缺口不许被吞掉
+  const legacy = buildBufferTowerDesign({ ...TOWER16, frame: { ...TOWER16.frame, channel: false } }).config;
+  const legacyResult = runInterferenceStates({ states: ['sweep'], config: legacy });
+  assert.equal(legacyResult.ok, true);
+  if (!legacyResult.ok) return;
+  assert.deepEqual(stateNumbers(legacyResult.states.sweep), [42, 270, 135, 'fail']);
 });
 
 test('真实塔承托：整条 1200 宽带上覆盖 100% 但只有 1 条带 → unsupported；carried 不可声称证据', () => {
@@ -474,7 +489,8 @@ test('自由上升 witness 随几何变：删掉/下移第 2 层第一处遮挡�
     [105, 140],
     '删掉第一处遮挡后自由上升必须变大（不许仍报 98.5）'
   );
-  assert.deepEqual(noRoller?.firstObstructionPartIds, ['tray-rail-2-left', 'tray-rail-2-right']);
+  assert.deepEqual(noRoller?.firstObstructionPartIds,
+    ['tray-rail-2-left-in', 'tray-rail-2-left-out', 'tray-rail-2-right-in', 'tray-rail-2-right-out']);
 
   // 辊下移 5 mm：仍是最低遮挡，但数值必须 −5（93.5 / 128.5）
   const lowered = witnessOf(parts.map((part) => (
@@ -542,7 +558,8 @@ test('verify:channel 收录 N12 伪板 + N13 非有限行 + N14 承托面几何�
 
   // 0b) 判据行为（N14）：克隆**生产几何**、把一件承托面 GeomPart 的中心写成 NaN
   const resolvedProd = resolveMachineGeometry(fixture.config);
-  const shelfPart = resolvedProd.geometry.parts.find((candidate) => /^tray-\d+$/.test(candidate.id));
+  // 通道模式（默认）托板断成 in/out；显式 channel:false 才是整块 tray-<n>
+  const shelfPart = resolvedProd.geometry.parts.find((candidate) => /^tray-\d+(-(in|out))?$/.test(candidate.id));
   assert.ok(shelfPart, '生产几何里必须有 tray-<n> 承托件，否则 N14 判据测不到');
   const poisonedGeometry = {
     ...resolvedProd.geometry,
@@ -607,7 +624,7 @@ test('verify:channel 收录 N12 伪板 + N13 非有限行 + N14 承托面几何�
   const baseSummary = summaryOf(baseline);
   assert.equal(baseSummary.ok, true);
   // 编号口径必须准确：N1..N14（14 负）+ 3 条**正向**通道证据 = 30（16 正 + 14 负）；多一条/少一条都要在这里现形
-  assert.deepEqual(baseSummary.counts, { total: 30, positive: 16, negative: 14 });
+  assert.deepEqual(baseSummary.counts, { total: 31, positive: 17, negative: 14 });
   const negativeNames = (baseSummary.checks ?? [])
     .map((entry) => entry.name)
     .filter((name) => /^N\d/.test(name))
@@ -705,7 +722,7 @@ test('§5 通道证据在 baseline 几何对出现的层数（levels 17）不许
   assert.equal(at17.status, 0, `levels 17 必须退 0（§5 不许因基线对自红）：${(at17.stdout + at17.stderr).slice(-1600)}`);
   const summary = summaryOfResult(at17);
   assert.equal(summary.ok, true);
-  assert.deepEqual(summary.counts, { total: 30, positive: 16, negative: 14 });
+  assert.deepEqual(summary.counts, { total: 31, positive: 17, negative: 14 });
   const ev = summary.sweepEvidence;
   // ① 基线对**单列**且真的不在通道对里
   assert.deepEqual(ev.baselineGeometry.pairs, ['gearmotor|column-bl'],

@@ -12,6 +12,7 @@ import {
   MAX_BUFFER_TOWER_LEVELS,
   bufferTowerInboundParams,
   bufferTowerParamsFromConfig,
+  liftChannelSpec,
   bufferTowerSlots,
   buildBufferTowerParts
 } from '../../src/machine/buffer-tower-assembly.ts';
@@ -90,12 +91,12 @@ function overlapClasses(parts) {
   return classes;
 }
 
-test('16 位最小解：146 件 / 包络 2430×1790×3840 / 15 件托板 / 货位 16', () => {
+test('16 位最小解：191 件 / 包络 2430×1790×3840 / 每层托板 2 块（通道断开）/ 货位 16', () => {
   const params = params16();
   const parts = buildBufferTowerParts(params);
-  assert.equal(parts.length, 146);
+  assert.equal(parts.length, 191, '托板 2 块/层 + 托条 4 段/层（升降通道处断开）');
   assert.deepEqual(conveyorEnvelope(parts), [2430, 1790, 3840]);
-  assert.equal(parts.filter((part) => /^tray-\d+$/.test(part.id)).length, 15);
+  assert.equal(parts.filter((part) => /^tray-\d+-(in|out)$/.test(part.id)).length, 30);
   const slots = bufferTowerSlots(params, parts);
   assert.equal(slots.fromGeometry, 16);
   assert.equal(slots.claimed, 16);
@@ -107,7 +108,7 @@ test('16 位最小解：146 件 / 包络 2430×1790×3840 / 15 件托板 / 货�
   assert.equal(legacy8.length, 90);
   assert.deepEqual(conveyorEnvelope(legacy8), [2430, 1690, 2400], '8 层参数化路径零回归（包络不变）');
   const tower8 = buildBufferTowerParts(bufferTowerParamsFromConfig({ bufferTower: { ...TOWER16, slotsPerTower: 8, levels: 8 } }));
-  assert.equal(tower8.length, 90, '塔身建造器在 8 层也应给出 90 件（件号规则一致）');
+  assert.equal(tower8.length, 111, '塔身建造器在 8 层给出 111 件（7 层 × 新增 3 件）');
 });
 
 test('货位数从件表逐层派生：缺层/多件/多余层号一律抛错，slotsPerLevel 不是回声', () => {
@@ -119,7 +120,7 @@ test('货位数从件表逐层派生：缺层/多件/多余层号一律抛错，
   assert.equal(slots.slotsPerLevelFromGeometry, 1, '每层托板件数 = 每层储位数（几何派生）');
   assert.equal(slots.towersFromGeometry, 1, '4 根立柱 = 1 塔（几何派生）');
   // 1) 单块托板缺失：托板族缺第 9 层 → 抛错
-  assert.throws(() => bufferTowerSlots(params, parts.filter((part) => part.id !== 'tray-9')), /缺第 9 层/);
+  assert.throws(() => bufferTowerSlots(params, parts.filter((part) => !/^tray-9-(in|out)$/.test(part.id))), /缺第 9 层/);
   // 2) **整层丢件**（P1-1 的原漏洞）：托板/托条/挡停/光电/辊一起删。
   //    旧实现只比「托板件数 vs 层光电件数」，两边同时 −1 校验恒相等 → 返回 15 位 + aligned:false 的 ok。
   const wholeLayerGone = parts.filter((part) => !/^(tray|tray-rail|tray-roller|stop|layer-sensor)-9(-|$)/.test(part.id));
@@ -137,11 +138,11 @@ test('货位数从件表逐层派生：缺层/多件/多余层号一律抛错，
   assert.throws(() => bufferTowerSlots(params, parts.filter((part) => part.id !== 'stop-9')), /挡停 stop-\* 缺第 9 层/);
   // 4) 多件：同一层两块托板 / 多出一个层号
   assert.throws(
-    () => bufferTowerSlots(params, [...parts, parts.find((part) => part.id === 'tray-9')]),
-    /每层应 1 件，第 9 层（2 件）/
+    () => bufferTowerSlots(params, [...parts, parts.find((part) => part.id === 'tray-9-in')]),
+    /每层应 2 件，第 9 层（3 件）/
   );
   assert.throws(
-    () => bufferTowerSlots(params, [...parts, { ...parts.find((part) => part.id === 'tray-9'), id: 'tray-99' }]),
+    () => bufferTowerSlots(params, [...parts, { ...parts.find((part) => part.id === 'tray-9-in'), id: 'tray-99-in' }]),
     /多出第 99 层/
   );
   // 5) 塔数也对不上就抛错（4 根立柱一塔）
@@ -174,7 +175,7 @@ test('拒夹紧：16 不会被静默改成 8；超 64 层直接抛错', () => {
   // 17 层 + 17 位：容量自洽，就必须真的建 17 层（而不是夹到 16 或 8）
   const p17 = bufferTowerParamsFromConfig({ bufferTower: { ...TOWER16, levels: 17, slotsPerTower: 17 } });
   assert.equal(p17.levels, 17);
-  assert.equal(buildBufferTowerParts(p17).filter((part) => /^tray-\d+$/.test(part.id)).length, 16);
+  assert.equal(buildBufferTowerParts(p17).filter((part) => /^tray-\d+-(in|out)$/.test(part.id)).length, 32, '17 层 ⇒ 16 个储位层 × 2 块');
   // 层数 1：不构成塔
   assert.throws(() => bufferTowerParamsFromConfig({ bufferTower: { ...TOWER16, levels: 1, slotsPerTower: 1 } }), /不构成缓存塔/);
   // 层数 65：超上限，不许「按 64 处理」
@@ -303,19 +304,31 @@ test('塔升降轴接入状态化干涉：rest/lift 都能跑，行程来源标 
   assert.match(push.unavailable.push, /没有可移载的轴/);
 });
 
-test('塔升降轴 sweep：台面扫过各层托板会报命中（无升降通道，真实缺口，不许静默吞掉）', () => {
+test('塔升降轴 sweep：默认通道断开后不命中；拼回整块托板时规格与 sweep 必须重新报缺口', () => {
   const config = towerMachineConfig();
   const geometry = resolveMachineGeometry(config).geometry;
   const outcome = runInterferenceStates({ states: ['sweep'], config, geometry });
   assert.equal(outcome.ok, true);
   const sweep = outcome.states.sweep;
-  assert.ok(sweep.confirmedHits > 0, '台面在托板投影内且层托板是整块板：sweep 必然命中，吞掉就是不诚实');
-  const pairs = new Set(sweep.items.map((item) => `${item.a}|${item.b}`));
-  assert.ok([...pairs].some((pair) => /tray-\d+/.test(pair)), '命中对里必须有 lift-platform × tray-*');
-  assert.equal(outcome.reviewStatus, 'fail', '确认命中就判 fail：这是机构缺口，不是可放行的待复核');
-  // 缺口必须在 note 里明说，读数字的人才知道它意味着什么
-  assert.match(outcome.note, /没有升降通道/);
+  assert.equal(sweep.confirmedHits, 0, '层托板/托条已断开设通道：sweep 不该再有确认命中');
+  assert.notEqual(outcome.reviewStatus, 'fail', '通道打通后不该判 fail');
+  assert.match(outcome.note, /通道/);
   assert.match(outcome.note, /strokeSource=geometry/);
+
+  // 对照（不许静默吞缺口）：把第 2 层托板拼回整块，通道规格必须重新点名它挡路。
+  const params = bufferTowerParamsFromConfig({ bufferTower: { ...TOWER16 } });
+  const parts = buildBufferTowerParts(params);
+  const template = parts.find((part) => part.id === 'tray-2-in');
+  const merged = parts.filter((part) => !/^tray-2-(in|out)$/.test(part.id));
+  merged.push({
+    ...template,
+    id: 'tray-2',
+    name: '第 2 层整块托板',
+    features: [{ id: 'tray-2-body', type: 'box', name: '托板', params: { length: 2060, width: 1080, height: 3 } }],
+    transform: { ...template.transform, x: 0 }
+  });
+  const spec = liftChannelSpec(merged, params);
+  assert.ok(spec.blockingPartIds.includes('tray-2'), '拼回整块后规格必须重新报它挡路');
 });
 
 test('塔升降轴进联动：buildLinkage 排出两步，轴有点位 → 联动视图不再报「没点位」', () => {
@@ -387,7 +400,7 @@ test('截面按柱高反算：3840→80、2400→50；显式更小直接抛错',
 test('件号唯一；连接语义（JOINT_RULES）与真实相接（conveyorJoints）分开验', () => {
   const parts = parts16();
   const ids = parts.map((part) => part.id);
-  assert.equal(new Set(ids).size, ids.length, '146 个件号必须唯一');
+  assert.equal(new Set(ids).size, ids.length, '191 个件号必须唯一');
   // 规则表认识这些件对（这是**连接语义**：件号族该怎么搭）
   assert.ok(conveyorJointReason('column-fl', 'top-beam-front'), '立柱×顶部横梁必须有 joint 理由');
   assert.ok(conveyorJointReason('tray-rail-16-left', 'tray-16'), '托条×托板必须有 joint 理由');
@@ -424,11 +437,11 @@ test('静态重叠类不得新增：16 层的重叠类集合与 8 层参数化�
 
 test('层 Z 单调、步距 = 层距、最低件不低于地面', () => {
   const parts = parts16();
-  const trayZ = [2, 3, 4, 16].map((level) => parts.find((part) => part.id === `tray-${level}`).transform.z);
+  const trayZ = [2, 3, 4, 16].map((level) => parts.find((part) => part.id === `tray-${level}-in`).transform.z);
   assert.deepEqual(trayZ, [1085, 1265, 1445, 3605]);
   for (let level = 3; level <= 16; level += 1) {
-    const previous = parts.find((part) => part.id === `tray-${level - 1}`).transform.z;
-    const current = parts.find((part) => part.id === `tray-${level}`).transform.z;
+    const previous = parts.find((part) => part.id === `tray-${level - 1}-in`).transform.z;
+    const current = parts.find((part) => part.id === `tray-${level}-in`).transform.z;
     assert.equal(Math.round(current - previous), 180, `第 ${level} 层层距必须是 180`);
   }
   const minZ = Math.min(...parts.map((part) => partWorldBounds(part).min[2]));
@@ -449,8 +462,8 @@ test('几何分派：config.bufferTower 走塔身建造器，movingAxes=1、台�
   const resolved = resolveMachineGeometry(towerMachineConfig());
   assert.equal(resolved.source, 'buffer-tower-assembly');
   assert.equal(resolved.geometry.geometrySource, 'buffer-tower-assembly');
-  assert.equal(resolved.partCount, 147, '几何刚体 = 146 装配件 + 板');
-  assert.equal(resolved.assemblyPartCount, 146, '装配件数/BOM/STEP 口径不含板');
+  assert.equal(resolved.partCount, 192, '几何刚体 = 191 装配件 + 板');
+  assert.equal(resolved.assemblyPartCount, 191, '装配件数/BOM/STEP 口径不含板');
   assert.match(resolved.reason, /缓存塔/);
   assert.equal(resolved.geometry.moving.length, 1);
   const axis = resolved.geometry.moving[0];
@@ -569,12 +582,12 @@ test('design_machine：正常回执给出 slots/geometry/structure/capabilityBou
   assert.equal(receipt.slots.slotsPerLevelFromGeometry, 1, '每层储位数是数托板件数得来的，不是 slotsPerLevel 回声');
   assert.equal(receipt.slots.towersFromGeometry, 1, '塔数是数立柱组数得来的');
   assert.match(receipt.slots.derivation, /托板 15 层/);
-  assert.match(receipt.slots.derivation, /逐层核对托板 1 \/ 托条 2 \/ 挡停 1 \/ 光电 1/);
+  assert.match(receipt.slots.derivation, /逐层核对托板 2（通道断开）\/ 托条 4 \/ 挡停 1 \/ 光电 1/);
   assert.equal(receipt.slots.layerAudit.levelsChecked, 15);
   assert.equal(receipt.slots.layerAudit.rowsSample.length, 2);
   assert.deepEqual(receipt.slots.layerAudit.families, ['tray', 'tray-rail', 'stop', 'layer-sensor']);
   assert.equal(receipt.geometry.source, 'buffer-tower-assembly');
-  assert.equal(receipt.geometry.partCount, 146);
+  assert.equal(receipt.geometry.partCount, 191);
   assert.deepEqual(receipt.geometry.envelopeMm, [2430, 1790, 3840]);
   assert.equal(receipt.geometry.movingAxes, 1);
   assert.equal(receipt.geometry.massKg, null, '只读工具不跑内核：不许给估算质量');
@@ -641,11 +654,11 @@ test('P2-1/P2-2/P2-3：结构回执的数字与声明都能复算，缺口不含
   assert.deepEqual(capabilityBoundary.dynamicInterference.statesUnavailable, ['push']);
   assert.equal(capabilityBoundary.dynamicInterference.liftStrokeSource, 'geometry');
   assert.equal(capabilityBoundary.dynamicInterference.checkedForAcceptance, false);
-  assert.match(capabilityBoundary.message, /台面没有升降通道/);
+  assert.match(capabilityBoundary.message, /断开设通道/);
   assert.match(capabilityBoundary.message, /strokeSource=geometry/);
 });
 
-test('P2-6：塔 BOM/成本覆盖度显式标注（146 件几何 vs 8 行 BOM 不能说成整机成本）', async () => {
+test('P2-6：塔 BOM/成本覆盖度显式标注（191 件几何 vs 8 行 BOM 不能说成整机成本）', async () => {
   const tools = new AgentTools({ listParts: () => [] });
   const result = await tools.call('design_machine', TOWER_ARGS);
   assert.equal(result.ok, true, result.message);
@@ -653,15 +666,15 @@ test('P2-6：塔 BOM/成本覆盖度显式标注（146 件几何 vs 8 行 BOM �
   assert.equal(coverage.machineBomRows, result.design.bomDraft.items.length);
   assert.equal(coverage.machineBomCoversTower, false);
   assert.equal(coverage.machineBomScope, '底层输送线（第 1 层）');
-  assert.equal(coverage.geometryPartCount, 146);
-  assert.equal(coverage.towerPartsNotInMachineBom, 117);
+  assert.equal(coverage.geometryPartCount, 191);
+  assert.equal(coverage.towerPartsNotInMachineBom, 162);
   assert.equal(coverage.costTotal, result.design.cost.total);
   assert.equal(coverage.costScope, 'base-conveyor-only');
   assert.ok(coverage.notApplicable.some((item) => /cost\.total/.test(item)));
-  assert.match(coverage.note, /不含塔身 117 件/);
+  assert.match(coverage.note, /不含塔身 162 件/);
   // 同一事实必须在 design.warnings 里可读（不只看回执新字段）
   assert.ok(
-    result.design.warnings.some((warning) => /BOM\/成本未含塔身 117 件/.test(warning)),
+    result.design.warnings.some((warning) => /BOM\/成本未含塔身 162 件/.test(warning)),
     'BOM 覆盖缺口必须有 warning，不能只在回执深处'
   );
 });
@@ -676,8 +689,8 @@ test('P2-4：partBreakdown 每项都是真值（不是「逐项相加 == 总件�
   assert.equal(breakdown.basePartsMatched, 29, '底架件号必须逐件在塔零件表里都找得到');
   assert.equal(breakdown.columns, 4);
   assert.equal(breakdown.topBeams, 2);
-  assert.equal(breakdown.trayRails, 30, '15 层 × 2');
-  assert.equal(breakdown.trays, 15);
+  assert.equal(breakdown.trayRails, 60, '15 层 × 4 段（通道断开）');
+  assert.equal(breakdown.trays, 30, '15 层 × 2 块（通道断开）');
   assert.equal(breakdown.trayRollers, 30, '15 层 × 2');
   assert.equal(breakdown.stops, 15);
   assert.equal(breakdown.layerSensors, 15);
@@ -685,8 +698,8 @@ test('P2-4：partBreakdown 每项都是真值（不是「逐项相加 == 总件�
   assert.equal(breakdown.liftChains, 2);
   assert.equal(breakdown.liftPlatforms, 1);
   assert.equal(breakdown.liftMotors, 1);
-  assert.equal(breakdown.towerParts, 117);
-  assert.equal(breakdown.sum, 146);
+  assert.equal(breakdown.towerParts, 162);
+  assert.equal(breakdown.sum, 191);
   assert.equal(breakdown.sum, result.bufferTowerGeometry.geometry.partCount);
 });
 
@@ -783,5 +796,5 @@ test('design_machine：brief 推断的 8 层不会被静默丢掉——塔几何
   // 件数分解的真值断言在「P2-4」用例里（逐项真值）；这里只验回执仍与零件数一致
   assert.equal(result.bufferTowerGeometry.geometry.partBreakdown.sum, result.bufferTowerGeometry.geometry.partCount);
   // BOM 覆盖缺口必须在同一份 warnings 里（P2-6），而不是只在 bufferTowerGeometry 深处
-  assert.ok(result.design.warnings.some((warning) => /BOM\/成本未含塔身 117 件/.test(warning)));
+  assert.ok(result.design.warnings.some((warning) => /BOM\/成本未含塔身 162 件/.test(warning)));
 });

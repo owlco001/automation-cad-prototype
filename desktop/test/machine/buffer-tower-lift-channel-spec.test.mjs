@@ -24,13 +24,15 @@ const TOWER = {
   frame: { material: 'AL6063', sectionMm: 40 }
 };
 
-function spec(levels = 16) {
-  const params = bufferTowerParamsFromConfig({ bufferTower: { ...TOWER, levels, slotsPerTower: levels } });
+function spec(levels = 16, channel = true) {
+  const params = bufferTowerParamsFromConfig({
+    bufferTower: { ...TOWER, levels, slotsPerTower: levels, frame: { ...TOWER.frame, channel } }
+  });
   return liftChannelSpec(buildBufferTowerParts(params), params);
 }
 
-test('通道规格：开口 = 台面轮廓 + 两侧各 20 mm，挡路件逐件列出', () => {
-  const result = spec(16);
+test('通道规格：开口 = 台面轮廓 + 两侧各 20 mm，挡路件逐件列出（旧几何对照）', () => {
+  const result = spec(16, false);
   assert.equal(result.platformLengthMm, 320);
   assert.equal(result.platformWidthMm, 1080);
   assert.equal(result.clearanceMm, 20);
@@ -43,8 +45,8 @@ test('通道规格：开口 = 台面轮廓 + 两侧各 20 mm，挡路件逐件�
   assert.ok(result.blockingPartIds.includes('tray-rail-16-right'));
 });
 
-test('8 层塔：挡路层数随层数变化', () => {
-  const result = spec(8);
+test('8 层塔：挡路层数随层数变化（旧几何对照）', () => {
+  const result = spec(8, false);
   assert.deepEqual(result.blockedLevels, [2, 3, 4, 5, 6, 7, 8]);
   assert.equal(result.blockingPartIds.length, 28, '7 层 × 4 件');
 });
@@ -54,6 +56,8 @@ test('规格与运动包络一致：挡路件数 = sweep 命中数', () => {
   const geometry = resolveMachineGeometry(config).geometry;
   const motion = checkMotionEnvelope(geometry, buildLinkage(geometry));
   const channel = spec(16);
+  // 默认已是通道模式：挡路 0、sweep 0；对照旧几何（channel=false）仍是 60
+  assert.equal(channel.blockingPartIds.length, 0);
   assert.equal(motion.suspects.length, channel.blockingPartIds.length, '两边口径必须一致，否则规格是编的');
   for (const suspect of motion.suspects) {
     const pair = [suspect.a, suspect.b];
@@ -65,10 +69,10 @@ test('规格与运动包络一致：挡路件数 = sweep 命中数', () => {
   }
 });
 
-test('几何 assumption 写明通道缺口与用户口径（板走输送机 / 层位绝对值）', () => {
+test('几何 assumption 写明通道状态与用户口径（板走输送机 / 层位绝对值）', () => {
   const { config } = buildBufferTowerDesign(TOWER);
   const assumptions = resolveMachineGeometry(config).geometry.assumptions;
-  assert.ok(assumptions.some((line) => line.includes('台面升降通道**未建**') && line.includes('360×1120')));
+  assert.ok(assumptions.some((line) => line.includes('台面升降通道已满足') && line.includes('320×1080')));
   assert.ok(assumptions.some((line) => line.includes('板走输送机')));
   assert.ok(assumptions.some((line) => line.includes('层位反馈为绝对值')));
 });

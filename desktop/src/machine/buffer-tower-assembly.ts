@@ -121,8 +121,9 @@ export interface BufferTowerFrame {
    */
   columnSectionMm?: number;
   /**
-   * 升降通道：`true` 时层托板/托条在台面投影处断开（台面移到塔中心），
-   * 台面才能真正升到第 2 层以上。默认 false —— 既有机型/BOM/STEP 基线保持 146/90。
+   * 升降通道：默认 **true**（层托板/托条在台面投影处断开、台面移到塔中心），
+   * 否则台面升不到第 2 层以上。显式写 `false` 可回到旧的整块托板几何（147 刚体基线），
+   * 仅用于历史对比/回归，不是推荐配置。
    */
   channel?: boolean;
 }
@@ -300,7 +301,7 @@ export function normalizeBufferTowerConfig(raw: unknown): MachineBufferTowerConf
     if (typeof frameRaw.channel !== 'boolean') {
       fail('CONFIG_SHAPE', `config.bufferTower.frame.channel 必须是布尔值（收到 ${JSON.stringify(frameRaw.channel)}）`);
     }
-    if (frameRaw.channel) frame.channel = true;
+    frame.channel = frameRaw.channel;
   }
   if (frameRaw.columnSectionMm !== undefined) {
     frame.columnSectionMm = requireDimension(
@@ -495,7 +496,7 @@ export function buildBufferTowerParts(params: ResolvedBufferTowerParams): Convey
   // 3) 逐层储位：第 2 层起（第 1 层就是底层输送线）
   for (let level = 2; level <= params.levels; level += 1) {
     const layerZ = params.inbound.beltHeightMm + (level - 1) * params.layerPitchMm;
-    const channelized = params.config.frame?.channel === true;
+    const channelized = params.config.frame?.channel !== false;
     if (channelized) {
       // 通道模式：托条与托板都在**台面投影处断开**，留出升降通道（否则台面升不上去）。
       // 开口 = 台面长度 + 两侧各 20 mm；每层托条 4 段（左右 × 进/出）、托板 2 块。
@@ -621,9 +622,9 @@ export function buildBufferTowerParts(params: ResolvedBufferTowerParams): Convey
       { id: 'lift-platform-body', type: 'box', name: '台面', params: { length: 320, width: round(widthMm * 0.9), height: 16 } },
       { id: 'lift-platform-guide', type: 'box', name: '导向块', params: { length: 60, width: 60, height: 40 } }
     ],
-    // 通道模式：台面放塔中心（层托板/托条在中心断开）；默认模式沿用原左端位置（基线不变）
+    // 通道模式（默认）：台面放塔中心（层托板/托条在中心断开）；显式 channel=false 沿用原左端位置
     transform: {
-      x: params.config.frame?.channel === true ? 0 : round(-halfL + 240),
+      x: params.config.frame?.channel !== false ? 0 : round(-halfL + 240),
       y: 0,
       z: round(params.inbound.beltHeightMm + params.layerPitchMm * 0.5),
       rz: 0
@@ -735,7 +736,7 @@ function slotFamilies(channelized: boolean): readonly {
 export function bufferTowerSlots(params: ResolvedBufferTowerParams, parts: readonly ConveyorPart[]): BufferTowerSlots {
   const expectedLevels = Array.from({ length: Math.max(0, params.levels - 1) }, (_, index) => index + 2);
   const expectedSet = new Set(expectedLevels);
-  const channelized = params.config.frame?.channel === true;
+  const channelized = params.config.frame?.channel !== false;
   const families = slotFamilies(channelized);
   const countsByFamily = new Map<string, Map<number, number>>();
   for (const family of families) {
