@@ -441,8 +441,23 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: 发布到 GitHub Release（仅 tag）
-        if: startsWith(github.ref, 'refs/tags/v')
+      # 未签名预览包只传 exe（+ 便携 zip）：latest.yml / *.blockmap 一旦上传，就等于给
+      # electron-updater 递了一把「可自动更新到未签名版本」的钥匙。这条是硬约定，不是可选项。
+      - name: 发布到 GitHub Release（仅 tag；未签名预览只传 exe/zip）
+        if: startsWith(github.ref, 'refs/tags/v') && steps.release-preflight.outputs.signed != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop/release/*.exe
+            desktop/release/AutomationCAD-Portable-*.zip
+          draft: false
+          # 未签名预览必须标 prerelease，否则会被自动更新当成正式版
+          prerelease: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+          generate_release_notes: false
+
+      - name: 发布到 GitHub Release（仅 tag；已签名，含更新元数据）
+        if: startsWith(github.ref, 'refs/tags/v') && steps.release-preflight.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           files: |
@@ -451,7 +466,6 @@ jobs:
             desktop/release/*.yml
             desktop/release/AutomationCAD-Portable-*.zip
           draft: false
-          # beta 通道本来就是 prerelease；未签名预览也必须标 prerelease，否则会被自动更新当成正式版
-          prerelease: ${{ steps.release-preflight.outputs.prerelease == 'true' || steps.release-preflight.outputs.signed != 'true' }}
+          prerelease: ${{ steps.release-preflight.outputs.prerelease == 'true' }}
           token: ${{ secrets.GITHUB_TOKEN }}
           generate_release_notes: false
