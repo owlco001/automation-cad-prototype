@@ -740,6 +740,26 @@ export class ParametricManager {
 
   /** 启动期边界：launchActive 覆盖整段 launch，子进程在此期间退出不算「运行期崩溃」。 */
   private async launch(isRestart: boolean, generation: number): Promise<ParametricStartInfo> {
+    // 端口是「先探测再交给子进程」，两个并发实例可能同时探测到同一个空闲端口，
+    // 后绑定的一方会 EADDRINUSE 退出。这不是配置错误，换一个候选端口重试即可；
+    // 已经在跑的实例不受影响（重试只发生在本代 generation 未变化时）。
+    let result = await this.launchAttempt(isRestart, generation);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (generation !== this.generation || this.expectedStop || !this.shouldRetryStart(result)) break;
+      await delay(50 + Math.floor(Math.random() * 150));
+      result = await this.launchAttempt(isRestart, generation);
+    }
+    return result;
+  }
+
+  /** 端口被占（探测通过但绑定失败 / 整个区间被占）才重试；其它失败立即返回。 */
+  private shouldRetryStart(info: ParametricStartInfo): boolean {
+    if (info.ok !== false) return false;
+    if (info.code === 'PORT_UNAVAILABLE') return true;
+    return info.code === 'PROCESS_EXITED' && info.stderrClass === 'address-in-use';
+  }
+
+  private async launchAttempt(isRestart: boolean, generation: number): Promise<ParametricStartInfo> {
     const seq = ++this.launchSeq;
     this.launchActiveSeq = seq;
     try {

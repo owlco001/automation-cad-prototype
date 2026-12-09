@@ -181,7 +181,7 @@ import { geometryToSidecarAssemblies, machineExportParts } from '../src/machine/
 
 /** 8 层缓存基线：与 `scripts/pv-buffer-regenerate.mjs` 的 BASELINE 同一台机（90 件）。 */
 const BASELINE_8 = { lengthMm: 2400, widthMm: 1200, beltHeightMm: 900, layers: 8, layerPitchMm: 180 };
-const BASELINE_8_PARTS = 111; // R24：默认开启升降通道（托板 2 块/层、托条 4 段/层）
+const BASELINE_8_PARTS = 90; // 8 层是输送基线（conveyor-assembly），不是塔身建造器
 
 /** 16 层缓存塔：与 `buffer-tower-assembly` 探针/`apply_machine_design` 同一份参数（146 件）。 */
 export const TOWER_16 = {
