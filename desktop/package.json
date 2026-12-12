@@ -147,6 +147,10 @@
       {
         "from": "vendor/pipeline",
         "to": "pipeline"
+      },
+      {
+        "from": "test/fixtures",
+        "to": "smoke-fixtures"
       }
     ],
     "publish": {

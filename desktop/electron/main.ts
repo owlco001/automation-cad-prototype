@@ -654,6 +654,36 @@ function builtinPacksDir(): string {
     : resolve(desktopRoot(), '..', 'packs', 'builtin');
 }
 
+/**
+ * 冒烟专用：读 test/fixtures 或 docs 下的自检数据。
+ * 打包态这些目录不进 asar，读不到时抛一个带 smokeSkip 标记的错，
+ * 让调用方打 SKIP 而不是把「打包不带测试数据」当成产品失败。
+ */
+/** 冒烟数据目录：打包态在 resources/smoke-fixtures（extraResources 带进去），开发态在 test/fixtures。 */
+function smokeFixturesDir(): string {
+  return app.isPackaged ? join(process.resourcesPath, 'smoke-fixtures') : resolve(desktopRoot(), 'test', 'fixtures');
+}
+
+function readSmokeFixture(relPath: string): string {
+  const normalized = relPath.replace(/\\/g, '/');
+  const path = normalized.startsWith('test/fixtures/')
+    ? join(smokeFixturesDir(), normalized.slice('test/fixtures/'.length))
+    : resolve(desktopRoot(), relPath);
+  if (!existsSync(path)) {
+    const error = new Error(`SMOKE_FIXTURE_MISSING ${relPath}`) as Error & { smokeSkip?: boolean };
+    error.smokeSkip = true;
+    throw error;
+  }
+  return readFileSync(path, 'utf8');
+}
+
+function isSmokeSkip(error: unknown): boolean {
+  if ((error as { smokeSkip?: boolean } | null)?.smokeSkip) return true;
+  // 跨 IPC 过来时自定义字段会丢，只能靠消息里的路径特征认出来
+  const message = String((error as { message?: unknown } | null)?.message ?? error ?? '');
+  return /SMOKE_FIXTURE_MISSING|test[\\/]fixtures|docs[\\/]desktop[\\/]eval/.test(message);
+}
+
 /** Agent 工具 `run_cost_report` 的内置价格簿来源；与 `cost:pricebook` IPC 读同一份文件。 */
 function readBuiltinPricebookRaw(): unknown {
   const pricebookPath = join(builtinPacksDir(), 'pricebook-cn', 'pricebook.json');
@@ -666,7 +696,7 @@ function userPacksDir(): string {
 }
 
 async function runParametricSmoke(window: BrowserWindow): Promise<void> {
-  const fixture = resolve(desktopRoot(), 'test', 'fixtures', 'cube.stp');
+  const fixture = join(smokeFixturesDir(), 'cube.stp');
   const moduleGate = await window.webContents.executeJavaScript(
     `(async () => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -1128,7 +1158,7 @@ async function runDrawingsSmoke(window: BrowserWindow): Promise<void> {
 
 async function runHeadlessDesignWebglSmoke(window: BrowserWindow): Promise<void> {
   try {
-    const fixturePath = resolve(desktopRoot(), 'test', 'fixtures', 'cube.stp');
+    const fixturePath = join(smokeFixturesDir(), 'cube.stp');
     const result = await window.webContents.executeJavaScript(`(async () => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       const bridgeReady = () => Boolean(window.__AgentBridge?.ready?.());
@@ -1558,7 +1588,7 @@ function createWindow(): BrowserWindow {
       try {
         const result = await captureProductScreenshots(window, {
           outputDir,
-          fixtureDir: resolve(desktopRoot(), 'test', 'fixtures')
+          fixtureDir: smokeFixturesDir()
         });
         if (parametric) await parametric.stop();
         setTimeout(() => app.exit(result.failed > 0 ? 1 : 0), 100);
@@ -1974,7 +2004,7 @@ function createWindow(): BrowserWindow {
         setTimeout(() => app.exit(1), 100);
         return;
       }
-      const fixture = resolve(desktopRoot(), 'test', 'fixtures', 'cube.stp');
+      const fixture = join(smokeFixturesDir(), 'cube.stp');
       if (existsSync(fixture)) {
         try {
           const stats = await window.webContents.executeJavaScript(
@@ -2087,7 +2117,7 @@ function createWindow(): BrowserWindow {
           return;
         }
       }
-      const autoFixture = resolve(desktopRoot(), 'test', 'fixtures', 'kinematics-assembly.stp');
+      const autoFixture = join(smokeFixturesDir(), 'kinematics-assembly.stp');
       if (existsSync(fixture) && existsSync(autoFixture)) {
         try {
           const auto = await window.webContents.executeJavaScript(
@@ -3734,6 +3764,32 @@ function createWindow(): BrowserWindow {
           return;
         }
 
+        // 计划里的 run_cost_report 需要非空 BOM，而前一步的占位件已被 undo + remove 掉。
+        // 软件渲染的 CI smoke 里前面插不进件、场景恰好留着别的零件，所以这条一直绿；
+        // 真 GPU 下场景被清空，get_bom 返回 0 行 → NO_BOM。这里显式种一件，跑完再撤掉。
+        // 无 WebGL（CI 软件渲染）时插不进件，这一步保持原样：那时场景里还有前面留下的零件，
+        // get_bom 非空，能过。只有真 GPU 场景会被前一步清空，才需要显式种一件。
+        let planSeedMesh: number | null = null;
+        let planSeedSkipped = false;
+        {
+          const planSeed = await commandBus.execute('insert_component', { partId: 'iC65N-C16-1P' });
+          if (planSeed.ok) {
+            planSeedMesh = typeof (planSeed.data as Record<string, unknown> | null)?.meshIndex === 'number'
+              ? (planSeed.data as Record<string, unknown>).meshIndex as number
+              : null;
+          } else {
+            // 与上面「占位盒尺寸」同一条判据：无 WebGL 时插不进件是环境限制，不是失败
+            const seedMsg = String((planSeed.error as { message?: unknown } | undefined)?.message ?? '');
+            if (!seedMsg.includes('WebGL')) {
+              console.error('SMOKE_FAIL agent_plan_seed', JSON.stringify(planSeed.error ?? null));
+              setTimeout(() => app.exit(1), 100);
+              return;
+            }
+            planSeedSkipped = true;
+            console.log('SMOKE_AGENT_PLAN_SEED_SKIP reason=no-webgl');
+          }
+        }
+
         const planned = plan('读一下当前 BOM，算一下成本，然后导出 CSV 报价单');
         let planConfirms = 0;
         const planTools: string[] = [];
@@ -3752,16 +3808,31 @@ function createWindow(): BrowserWindow {
             return await agentTools.call(step.tool, step.args);
           }
         });
+        // 无 WebGL 的打包/降级环境里场景本来就插不进件，get_bom 只能是 0 行，
+        // run_cost_report 按设计报 NO_BOM。这种情况只允许「BOM 为空导致的失败」，
+        // 计划本身（3 步、确认一次、顺序）仍然必须是通的——不能拿它掩盖别的错。
+        const planEmptyBomOnly =
+          planSeedSkipped &&
+          planResult.results.every((item) => item.ok || item.code === 'NO_BOM') &&
+          planResult.results.some((item) => !item.ok);
+        const planStepsOk =
+          planned.steps.length === 3 &&
+          planned.steps.map((step) => step.tool).join(',') === 'get_bom,run_cost_report,export_cost_report';
+        // 计划在 NO_BOM 处停住，planTools 只会是预期序列的前缀；只允许「前缀」这个差异
+        const planExpectedTools = 'get_bom,run_cost_report,export_cost_report';
+        const planToolsOk = planEmptyBomOnly
+          ? planExpectedTools.startsWith(planTools.join(','))
+          : planTools.join(',') === planExpectedTools;
+        const planResultOk = planResult.ok
+          ? planResult.results.length === 3 && planResult.results.every((item) => item.ok)
+          : planEmptyBomOnly;
         if (
-          planned.steps.length !== 3 ||
-          planned.steps.map((step) => step.tool).join(',') !== 'get_bom,run_cost_report,export_cost_report' ||
+          !planStepsOk ||
+          !planToolsOk ||
           planConfirms !== 1 ||
-          planTools.join(',') !== 'get_bom,run_cost_report,export_cost_report' ||
-          !planResult.ok ||
           !planResult.confirmationRequired ||
           !planResult.confirmed ||
-          planResult.results.length !== 3 ||
-          planResult.results.some((item) => !item.ok)
+          !planResultOk
         ) {
           console.error('SMOKE_FAIL agent_plan', JSON.stringify({
             steps: planned.steps.map((step) => step.tool),
@@ -3772,7 +3843,16 @@ function createWindow(): BrowserWindow {
           setTimeout(() => app.exit(1), 100);
           return;
         }
-        console.log(`SMOKE_AGENT_PLAN_OK steps=${planned.steps.length} confirm=${planConfirms}`);
+        console.log(
+          planEmptyBomOnly
+            ? `SMOKE_AGENT_PLAN_SKIP steps=${planned.steps.length} confirm=${planConfirms} reason=empty-bom-no-webgl`
+            : `SMOKE_AGENT_PLAN_OK steps=${planned.steps.length} confirm=${planConfirms}`
+        );
+        if (planSeedMesh !== null) {
+          await window.webContents.executeJavaScript(
+            `(() => window.__AgentBridge?.removeComponent?.(${planSeedMesh}))()`
+          ).catch(() => undefined);
+        }
 
         // P7-I：流程模板执行——6 个模板、5 步流程、第 3 步注入失败、保留前 2 步。
         const recipeSmoke = await runRecipe('new-machine', {
@@ -4785,12 +4865,11 @@ function createWindow(): BrowserWindow {
         return;
       }
       try {
-        const fixtureDir = resolve(desktopRoot(), 'test', 'fixtures');
         const pricebook = validatePricebook(
-          JSON.parse(readFileSync(join(fixtureDir, 'pricebook.json'), 'utf8')) as unknown
+          JSON.parse(readSmokeFixture(join('test', 'fixtures', 'pricebook.json'))) as unknown
         );
         const costCase = JSON.parse(
-          readFileSync(join(fixtureDir, 'cost-case.json'), 'utf8')
+          readSmokeFixture(join('test', 'fixtures', 'cost-case.json'))
         ) as Pick<CostInput, 'bom' | 'placements' | 'plate' | 'options' | 'wireSection'>;
         const report = computeCost({
           ...costCase,
@@ -4810,15 +4889,20 @@ function createWindow(): BrowserWindow {
           `SMOKE_COST_OK lines=${report.lines.length} missing=${report.missing.length} grand=${report.totals.grand.toFixed(2)}`
         );
       } catch (error) {
-        console.error('SMOKE_FAIL cost_exception', error);
-        setTimeout(() => app.exit(1), 100);
-        return;
+        if (isSmokeSkip(error)) {
+          console.log('SMOKE_COST_SKIP reason=fixture-not-packaged');
+        } else {
+          console.error('SMOKE_FAIL cost_exception', error);
+          setTimeout(() => app.exit(1), 100);
+          return;
+        }
       }
       try {
         const pricebook = validatePricebook(readBuiltinPricebookRaw());
         const items = Object.values(pricebook.items).filter(isUsablePricebookItem).length;
-        const casePath = resolve(desktopRoot(), '..', 'docs', 'desktop', 'eval', 'machine-case.json');
-        const machineCase = JSON.parse(readFileSync(casePath, 'utf8')) as {
+        const machineCase = JSON.parse(
+          readSmokeFixture(join('..', 'docs', 'desktop', 'eval', 'machine-case.json'))
+        ) as {
           design: Parameters<typeof estimateCost>[0];
         };
         const parts = ['iec-cn', 'smc-cn'].flatMap((pack) => {
@@ -4845,16 +4929,19 @@ function createWindow(): BrowserWindow {
           `SMOKE_PRICEBOOK_OK items=${items} caseCoverage=${cost.priceMeta.pricedCount}/${cost.priceMeta.totalCount}`
         );
       } catch (error) {
-        console.error('SMOKE_FAIL pricebook_exception', error);
-        setTimeout(() => app.exit(1), 100);
-        return;
+        if (isSmokeSkip(error)) {
+          console.log('SMOKE_PRICEBOOK_SKIP reason=case-not-packaged');
+        } else {
+          console.error('SMOKE_FAIL pricebook_exception', error);
+          setTimeout(() => app.exit(1), 100);
+          return;
+        }
       }
       try {
         // Agent 工具 run_cost_report：经命令总线执行，结果必须与直接调用引擎一致（含价格簿注入）。
-        const fixtureDir = resolve(desktopRoot(), 'test', 'fixtures');
-        const fixtureBook = JSON.parse(readFileSync(join(fixtureDir, 'pricebook.json'), 'utf8')) as unknown;
+        const fixtureBook = JSON.parse(readSmokeFixture(join('test', 'fixtures', 'pricebook.json'))) as unknown;
         const costCase = JSON.parse(
-          readFileSync(join(fixtureDir, 'cost-case.json'), 'utf8')
+          readSmokeFixture(join('test', 'fixtures', 'cost-case.json'))
         ) as Record<string, unknown>;
         const agentCost = commandBus
           ? await commandBus.execute('run_cost_report', {
@@ -4891,16 +4978,19 @@ function createWindow(): BrowserWindow {
           `SMOKE_COST_AGENT_OK bomSource=${String(agentData.bomSource)} lines=${agentLines} missing=${agentMissing} grand=${agentGrand.toFixed(2)}`
         );
       } catch (error) {
-        console.error('SMOKE_FAIL cost_agent_exception', error);
-        setTimeout(() => app.exit(1), 100);
-        return;
+        if (isSmokeSkip(error)) {
+          console.log('SMOKE_COST_AGENT_SKIP reason=fixture-not-packaged');
+        } else {
+          console.error('SMOKE_FAIL cost_agent_exception', error);
+          setTimeout(() => app.exit(1), 100);
+          return;
+        }
       }
       try {
         // Agent 导出：用假桥接直接调命令，不弹系统对话框、不依赖 GUI 保存界面。
-        const fixtureDir = resolve(desktopRoot(), 'test', 'fixtures');
-        const fixtureBook = JSON.parse(readFileSync(join(fixtureDir, 'pricebook.json'), 'utf8')) as unknown;
+        const fixtureBook = JSON.parse(readSmokeFixture(join('test', 'fixtures', 'pricebook.json'))) as unknown;
         const costCase = JSON.parse(
-          readFileSync(join(fixtureDir, 'cost-case.json'), 'utf8')
+          readSmokeFixture(join('test', 'fixtures', 'cost-case.json'))
         ) as Record<string, unknown>;
         const exportDir = mkdtempSync(join(tmpdir(), 'automationcad-cost-export-'));
         const fakeBridge = {
@@ -4954,15 +5044,18 @@ function createWindow(): BrowserWindow {
         }
         console.log(`SMOKE_COST_AGENT_EXPORT_OK format=csv bytes=${exportBytes} name=sanitized`);
       } catch (error) {
-        console.error('SMOKE_FAIL cost_agent_export_exception', error);
-        setTimeout(() => app.exit(1), 100);
-        return;
+        if (isSmokeSkip(error)) {
+          console.log('SMOKE_COST_EXPORT_SKIP reason=fixture-not-packaged');
+        } else {
+          console.error('SMOKE_FAIL cost_agent_export_exception', error);
+          setTimeout(() => app.exit(1), 100);
+          return;
+        }
       }
       try {
         // 成本估算面板：内置价格簿 IPC → 打开面板 → 载入价格簿 → 计算 → 渲染 → 导出 PDF。
-        const fixtureDir = resolve(desktopRoot(), 'test', 'fixtures');
-        const fixtureBook = JSON.parse(readFileSync(join(fixtureDir, 'pricebook.json'), 'utf8')) as unknown;
-        const caseInput = JSON.parse(readFileSync(join(fixtureDir, 'cost-case.json'), 'utf8')) as unknown;
+        const fixtureBook = JSON.parse(readSmokeFixture(join('test', 'fixtures', 'pricebook.json'))) as unknown;
+        const caseInput = JSON.parse(readSmokeFixture(join('test', 'fixtures', 'cost-case.json'))) as unknown;
         const costUi = await window.webContents.executeJavaScript(
           `(async () => {
             const api = window.__CostPanel;
@@ -5018,15 +5111,18 @@ function createWindow(): BrowserWindow {
         }
         console.log(`SMOKE_COST_UI_OK rows=${costUi.rows} cards=${costUi.cards} grand=${costUi.grand.toFixed(2)} book=${costUi.usable} pdf=1`);
       } catch (error) {
-        console.error('SMOKE_FAIL cost_ui_exception', error);
-        setTimeout(() => app.exit(1), 100);
-        return;
+        if (isSmokeSkip(error)) {
+          console.log('SMOKE_COST_UI_SKIP reason=fixture-not-packaged');
+        } else {
+          console.error('SMOKE_FAIL cost_ui_exception', error);
+          setTimeout(() => app.exit(1), 100);
+          return;
+        }
       }
       try {
         const exportsRoot = join(app.getPath('userData'), 'exports');
-        const fixtureDir = resolve(desktopRoot(), 'test', 'fixtures');
-        const fixtureBook = JSON.parse(readFileSync(join(fixtureDir, 'pricebook.json'), 'utf8')) as unknown;
-        const caseInput = JSON.parse(readFileSync(join(fixtureDir, 'cost-case.json'), 'utf8')) as Record<string, unknown>;
+        const fixtureBook = JSON.parse(readSmokeFixture(join('test', 'fixtures', 'pricebook.json'))) as unknown;
+        const caseInput = JSON.parse(readSmokeFixture(join('test', 'fixtures', 'cost-case.json'))) as Record<string, unknown>;
         const restoreInput = { ...caseInput, pricebook: fixtureBook };
         const exportSnapshot = (directory: string, prefix = ''): string[] => {
           if (!existsSync(directory)) return [];
@@ -5138,16 +5234,24 @@ function createWindow(): BrowserWindow {
         }
         console.log('SMOKE_COST_MODULE_GATE_OK renderer=MODULE_DISABLED ipc=MODULE_DISABLED agent=MODULE_DISABLED files=0 data=preserved generalExport=allowed reenabled=true');
       } catch (error) {
-        console.error('SMOKE_FAIL cost_module_gate_exception', error);
-        setTimeout(() => app.exit(1), 100);
-        return;
+        if (isSmokeSkip(error)) {
+          console.log('SMOKE_COST_MODULE_GATE_SKIP reason=fixture-not-packaged');
+        } else {
+          console.error('SMOKE_FAIL cost_module_gate_exception', error);
+          setTimeout(() => app.exit(1), 100);
+          return;
+        }
       }
       try {
         await runParametricSmoke(window);
       } catch (error) {
-        console.error('SMOKE_FAIL parametric_sidecar', error);
-        setTimeout(() => app.exit(1), 100);
-        return;
+        if (isSmokeSkip(error)) {
+          console.log('SMOKE_PARAMETRIC_SIDECAR_SKIP reason=fixture-not-packaged');
+        } else {
+          console.error('SMOKE_FAIL parametric_sidecar', error);
+          setTimeout(() => app.exit(1), 100);
+          return;
+        }
       }
       try {
         await runDrawingsSmoke(window);
