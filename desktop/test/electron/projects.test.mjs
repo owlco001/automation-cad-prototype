@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -102,6 +102,26 @@ test('工程名里的路径分隔符等非法字符被清理，不会写到目�
   const dir = join(projectsRoot(root), saved.record.id);
   assert.ok(dir.startsWith(projectsRoot(root)), '工程目录必须在 projects 根目录下');
   assert.ok(!saved.record.id.includes('/'));
+});
+
+test('乱码工程名（U+FFFD / 孤立代理项）拒绝落盘，并说清原因', () => {
+  const { root } = setup();
+  // 真实事故：GBK 字节被当 UTF-8 解码，名字存成了「���建�� 3�� 3000��1200」
+  const mojibake = save(root, { name: '\uFFFD\uFFFD\uFFFD建\uFFFD\uFFFD 3\uFFFD\uFFFD 3000\uFFFD\uFFFD1200' });
+  assert.equal(mojibake.ok, false);
+  assert.match(mojibake.message ?? '', /乱码/);
+  assert.match(mojibake.message ?? '', /改名/);
+  // 存进去就再也恢复不了原文，所以必须一条都不落盘
+  // 拒绝发生在建目录之前：连 projects 根目录都不该出现，更不该留下半成品
+  assert.equal(existsSync(projectsRoot(root)), false);
+
+  const lone = save(root, { name: '缓存机台 \uD83D 3000' });
+  assert.equal(lone.ok, false);
+  assert.match(lone.message ?? '', /代理项/);
+
+  // 正常中文/emoji/× 不受影响
+  assert.equal(save(root, { name: '缓存机台 3层 3000×1200' }).ok, true);
+  assert.equal(save(root, { name: '缓存机台 😀' }).ok, true);
 });
 
 test('空名字被拒绝；不存在的工程打开/删除给出原因', () => {

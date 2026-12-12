@@ -93,6 +93,38 @@ function sanitizeId(value: string): string {
   return safe || 'project';
 }
 
+/**
+ * 乱码名字的拦截。
+ *
+ * 名字是唯一会被原样显示、原样当目录名用的字段。一旦写入 U+FFFD（编码往返失败的替身字符），
+ * 界面上就是一片「◆」，而且再也恢复不了原文——只能靠人重新输一遍。
+ * 与其存进去，不如在落盘前拒绝并说清原因。孤立代理项同理：JSON 能写进去，界面必现方块。
+ */
+const BROKEN_NAME_CHARS = /[\uFFFD\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/;
+
+function hasUnpairedSurrogate(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+      index += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** 名字损坏时返回给用户看的原因；正常返回 null。 */
+export function brokenProjectNameReason(name: string): string | null {
+  if (BROKEN_NAME_CHARS.test(name)) {
+    return '工程名里有乱码字符（U+FFFD 或控制符），多为编码往返失败留下的，原始文字已不可恢复：请改名后保存';
+  }
+  if (hasUnpairedSurrogate(name)) return '工程名里有孤立的代理项字符（同样是编码损坏），请改名后保存';
+  return null;
+}
+
 function projectDir(userDataDir: string, id: string): string {
   return join(projectsRoot(userDataDir), sanitizeId(id));
 }
@@ -225,6 +257,8 @@ export function saveProject(userDataDir: string, input: ProjectSaveInput): { ok:
   try {
     if (!input || typeof input.name !== 'string' || !input.name.trim()) throw new Error('工程名不能为空');
     const name = input.name.trim();
+    const broken = brokenProjectNameReason(name);
+    if (broken) throw new Error(broken);
     const validatedDesign = input.design === undefined ? undefined : validateMachineDesign(input.design);
     const workspace = input.workspace === undefined ? undefined : parseProjectSnapshot(input.workspace);
     /**
