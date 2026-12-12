@@ -23,6 +23,7 @@ import {
   loadShotImage
 } from '../../src/agent/vision.ts';
 import { mergeLlmConfig, normalizeLlmConfig, publicLlmConfig } from '../../src/agent/llm-config.ts';
+import { skipIfNoSymlink } from '../helpers/symlink-support.mjs';
 
 let sandbox;
 
@@ -363,7 +364,8 @@ test('超过 400 KB 的截图自动压缩到 ≤400 KB 且长边 ≤1024（内�
 // ---------------------------------------------------------------------------
 // 6) 路径越界拒读：只允许 agent-shots 下的 png/jpg（realpath 后判前缀）
 // ---------------------------------------------------------------------------
-test('只允许读 agent-shots 目录：越界路径与指向外部的符号链接都拒读', () => {
+test('只允许读 agent-shots 目录：越界路径与指向外部的符号链接都拒读', (t) => {
+  if (skipIfNoSymlink(t)) return;
   const outside = join(sandbox, 'secret.png');
   writeFileSync(outside, Buffer.from(encodePng(solidImage(16, 16))));
   const outsideResult = loadShotImage(sandbox, outside);

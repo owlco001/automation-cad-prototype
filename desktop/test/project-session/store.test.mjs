@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { readProjectSession, saveProjectSession, repairProjectSession, readLastProjectSession, rememberLastProjectSession } from '../../electron/project-session-store.ts';
+import { skipIfNoSymlink } from '../helpers/symlink-support.mjs';
 
 const roots = [];
 after(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
@@ -83,7 +84,8 @@ test('session identity and mesh signature remain bound to saved workspace', () =
   }
 });
 
-test('safe exact ids, existing projects, malformed pointers, invalid snapshots and symlinks', () => {
+test('safe exact ids, existing projects, malformed pointers, invalid snapshots and symlinks', (t) => {
+  if (skipIfNoSymlink(t)) return;
   const { root, dir } = setup();
   for (const id of ['../machine', 'machine/', '', '.', 'missing', 'x'.repeat(49)]) {
     assert.equal(readProjectSession(root, id).ok, false);

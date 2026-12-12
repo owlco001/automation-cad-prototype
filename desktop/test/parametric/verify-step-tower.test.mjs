@@ -35,6 +35,7 @@ import { buildBufferTowerParts, bufferTowerParamsFromConfig } from '../../src/ma
 import { buildConveyorParts, conveyorAssembly } from '../../src/machine/conveyor-assembly.ts';
 import { geometryToSidecarAssemblies, machineExportParts } from '../../src/machine/geometry-export.ts';
 import { WORKPIECE_PART_ID, partWorldBounds } from '../../src/machine/machine-geometry.ts';
+import { skipIfNoSymlink } from '../helpers/symlink-support.mjs';
 
 /** 造一份二进制 STL：每个三角形 3 个顶点，坐标由调用方给。 */
 function binaryStl(triangles) {
@@ -1789,7 +1790,8 @@ test('R12 接线（真 fixtures，无内核）：真 bytes 回读 → 4 条全�
  * 制造 STEP 导入失败、身份容差不继承 CLI。全部**追加**，既有断言一字未改。
  * ------------------------------------------------------------------------- */
 
-test('R12/P1-2（真文件）：软链越界与软链自指都判红，`./` 写法不假红', async () => {
+test('R12/P1-2（真文件）：软链越界与软链自指都判红，`./` 写法不假红', async (t) => {
+  if (skipIfNoSymlink(t)) return;
   const gate = await import('../../scripts/verify-step-tower.mjs');
   const entities = await import('../../src/cad/step-entities.ts');
   const occtimportjs = (await import('occt-import-js')).default;

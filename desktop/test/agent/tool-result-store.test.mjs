@@ -37,6 +37,7 @@ import {
   ToolResultStore,
   resultStoreDir
 } from '../../src/agent/tool-result-store.ts';
+import { skipIfNoSymlink } from '../helpers/symlink-support.mjs';
 
 const TOOL_LIMIT = TOOL_RESULT_BYTE_LIMIT; // 10 KB：与工具结果进模型前的硬上限一致
 const MARKER = 'SENSITIVE-MACHINE-PARAM-气缸行程60mm'; // 审计里绝不能出现的“内容”
@@ -307,7 +308,8 @@ test('同内容重复调用只落一份，且能正常读回', async () => {
   assert.equal(text, readFileSync(join(store.dir, `${first.resultId}.json`), 'utf8'));
 });
 
-test('防路径穿越：目录内指向外部的符号链接 → RESULT_NOT_FOUND', () => {
+test('防路径穿越：目录内指向外部的符号链接 → RESULT_NOT_FOUND', (t) => {
+  if (skipIfNoSymlink(t)) return;
   const { root, store } = setup();
   const outside = join(root, 'outside.json');
   writeFileSync(outside, JSON.stringify({ secret: '不应被读到' }), 'utf8');

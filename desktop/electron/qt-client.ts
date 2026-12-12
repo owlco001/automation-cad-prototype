@@ -405,6 +405,16 @@ export function launchQt(options: LaunchQtOptions): QtLaunchHandle {
  * 其他平台 SIGTERM。返回是否真的发过信号；杀完清空记录（留着会让「已在运行」误判）。
  * killImpl 是单测注入点：win32 分支在生产里跑不到，argv 写错不会有人发现。
  */
+/**
+ * taskkill 的绝对路径。从 git-bash / 某些启动器起来时 PATH 是 MSYS 风格（/c/Windows/...），
+ * Windows 的 CreateProcess 认不出来，spawn('taskkill') 直接 ENOENT，进程杀不掉还静默吞错。
+ */
+function taskkillCommand(): string {
+  if (process.platform !== 'win32') return 'taskkill';
+  const systemRoot = process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows';
+  return `${systemRoot}\\System32\\taskkill.exe`;
+}
+
 export function killActiveQt(platform: string = process.platform, killImpl: SpawnLike = spawn): boolean {
   const records = [...activeQt.values()];
   activeQt.clear();
@@ -414,8 +424,11 @@ export function killActiveQt(platform: string = process.platform, killImpl: Spaw
     if (typeof pid !== 'number') continue;
     if (platform === 'win32') {
       try {
-        const killer = killImpl('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-        killer.once('error', () => undefined);
+        const killer = killImpl(taskkillCommand(), ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+        // taskkill 起不来时别只吞错：至少再试一次普通 kill，否则 Qt 会一直活着
+        killer.once('error', () => {
+          try { record.child.kill(); } catch { /* 已退出 */ }
+        });
         signalled = true;
       } catch {
         // 进程可能已退出，忽略

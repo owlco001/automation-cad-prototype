@@ -193,10 +193,17 @@ function killTree(child: ChildProcess): void {
   if (!pid || child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === 'win32') {
     try {
-      const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-      killer.once('error', () => undefined);
+      // 用 SystemRoot 拼绝对路径：从 git-bash 启动时 PATH 是 MSYS 风格（/c/...），
+      // spawn('taskkill') 会 ENOENT，进程杀不掉，超时后作业就永远挂着。
+      const systemRoot = process.env.SystemRoot ?? 'C:\\Windows';
+      const killer = spawn(join(systemRoot, 'System32', 'taskkill.exe'),
+        ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+      killer.once('error', () => {
+        // taskkill 不可用时的最后手段：至少试一次普通 kill
+        try { child.kill(); } catch { /* 已退出 */ }
+      });
     } catch {
-      // 进程可能已退出
+      try { child.kill(); } catch { /* 进程可能已退出 */ }
     }
     return;
   }

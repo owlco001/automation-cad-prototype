@@ -367,7 +367,8 @@ test('killActiveQt：win32 走 taskkill /PID <pid> /T /F（生产唯一路径，
   };
   assert.equal(killActiveQt('win32', killImpl), true);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].command, 'taskkill');
+  // 允许绝对路径（SystemRoot 拼出来的），但基名必须是 taskkill，且不能是别的程序
+  assert.match(calls[0].command, /(^|[\\/])taskkill(\.exe)?$/i);
   assert.deepEqual(calls[0].args, ['/PID', '4321', '/T', '/F'], '漏了 /T 就收不掉 Qt 的子孙进程');
   assert.deepEqual(activeQtPids(), [], '杀完要清空记录，否则「已在运行」会误判');
 });
