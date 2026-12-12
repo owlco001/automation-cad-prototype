@@ -99,7 +99,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: 安装 Qt6 开发包
         run: |
-          sudo apt-get update
+          # ubuntu-latest 已迁到 26.04(resolute)，镜像预置的 packages.microsoft.com 源对这个代号返回 403，
+          # apt-get update 整体退出 100 会把整条 job 拖红（我们真正要的包都在 ubuntu 源里）。
+          # 先剔掉与本次构建无关的第三方源，再带重试跑一次。
+          sudo find /etc/apt/sources.list.d -maxdepth 1 \( -name '*microsoft*' -o -name '*azure*' -o -name '*dotnet*' -o -name '*google*' \) -delete 2>/dev/null || true
+          sudo apt-get update -o Acquire::Retries=3
           # OpenGLWidgets 在 libqt6opengl6-dev；libgl1-mesa-dri 提供 llvmpipe 软件 GL
           sudo apt-get install -y --no-install-recommends qt6-base-dev libqt6opengl6-dev libgl1-mesa-dri libglx-mesa0 cmake g++
       - name: 配置与编译
@@ -246,7 +250,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: 安装 Qt6 + OCCT 开发包 + Xvfb
         run: |
-          sudo apt-get update
+          # ubuntu-latest 已迁到 26.04(resolute)，镜像预置的 packages.microsoft.com 源对这个代号返回 403，
+          # apt-get update 整体退出 100 会把整条 job 拖红（我们真正要的包都在 ubuntu 源里）。
+          # 先剔掉与本次构建无关的第三方源，再带重试跑一次。
+          sudo find /etc/apt/sources.list.d -maxdepth 1 \( -name '*microsoft*' -o -name '*azure*' -o -name '*dotnet*' -o -name '*google*' \) -delete 2>/dev/null || true
+          sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends \
             qt6-base-dev libqt6opengl6-dev \
             libocct-foundation-dev libocct-modeling-data-dev libocct-modeling-algorithms-dev \
@@ -987,7 +995,11 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - name: 安装 Electron 运行库
         run: |
-          sudo apt-get update
+          # ubuntu-latest 已迁到 26.04(resolute)，镜像预置的 packages.microsoft.com 源对这个代号返回 403，
+          # apt-get update 整体退出 100 会把整条 job 拖红（我们真正要的包都在 ubuntu 源里）。
+          # 先剔掉与本次构建无关的第三方源，再带重试跑一次。
+          sudo find /etc/apt/sources.list.d -maxdepth 1 \( -name '*microsoft*' -o -name '*azure*' -o -name '*dotnet*' -o -name '*google*' \) -delete 2>/dev/null || true
+          sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends             xvfb libgbm1 libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2             libdrm2 libgtk-3-0 libasound2t64 libxss1 libxrandr2 libxkbcommon0
       - name: 安装依赖
         run: npm ci
