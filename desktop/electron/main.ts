@@ -2469,7 +2469,12 @@ function createWindow(): BrowserWindow {
               const parts = window.__AgentBridge?.getScene?.().parts ?? [];
               const part = parts.find((item) => item && item.name === 'iC65N 1P C16');
               if (!part || !part.bbox) return null;
-              const [min, max] = part.bbox;
+              // describeScene 的 bbox 是 {min,max} 对象，不是数组；这里以前按数组解构，
+              // 在有 WebGL、插入真的成功时会抛 "object is not iterable"，
+              // 而 CI 的软件渲染 smoke 走 SKIP 分支永远碰不到这条。
+              const min = part.bbox.min;
+              const max = part.bbox.max;
+              if (!Array.isArray(min) || !Array.isArray(max)) return null;
               return {
                 w: Math.abs(max[0] - min[0]),
                 h: Math.abs(max[1] - min[1]),
